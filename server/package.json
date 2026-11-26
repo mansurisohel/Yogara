@@ -1,0 +1,35 @@
+{
+  "name": "yogara-server",
+  "version": "1.0.0",
+  "description": "Yogara Backend API",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "seed": "node src/seed/seedData.js",
+    "generate:secrets": "node scripts/generate-secrets.js",
+    "test": "node --import ./tests/helpers/registerFakes.mjs --test tests/*.test.js",
+    "db:repair": "node scripts/repair-indexes.js",
+    "db:dedupe": "node scripts/dedupe-poses.js",
+    "db:reset-journey": "node scripts/reset-journey.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.1",
+    "express-mongo-sanitize": "^2.2.0",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.2",
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.9.16",
+    "zod": "^3.24.1",
+    "@google/generative-ai": "^0.21.0"
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

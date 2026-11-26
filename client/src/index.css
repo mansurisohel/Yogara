@@ -1,0 +1,518 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   CRITICAL: Tailwind v4 defaults the `dark:` variant to `prefers-color-scheme`.
+   The app toggles a `.dark` class on <html>, so without this custom variant
+   every `dark:*` utility in the codebase silently ignores the theme toggle.
+   This single line is what makes class-based dark mode work.
+--------------------------------------------------------------------------- */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Extra-small breakpoint for the handful of places (session-player top bar)
+     that need to hide something only on the narrowest phones. */
+  --breakpoint-xs: 23rem;
+
+  /* ---- Brand palette, sampled directly from the Yogara logo ---- */
+  --color-primary-50:  #f3f6f0;
+  --color-primary-100: #e4ebde;
+  --color-primary-200: #c8d7bf;
+  --color-primary-300: #a6bb99;
+  --color-primary-400: #8f9b7c;
+  --color-primary-500: #6d7c5c;
+  --color-primary-600: #57684a;
+  --color-primary-700: #485a47;
+  --color-primary-800: #37452f;
+  --color-primary-900: #2b3726;
+
+  /* Gold accent — the halo arc and rule lines in the logo */
+  --color-accent-50:  #fdf9f1;
+  --color-accent-100: #faf0db;
+  --color-accent-200: #f2ddb2;
+  --color-accent-300: #e8c385;
+  --color-accent-400: #dbab62;
+  --color-accent-500: #c9a96e;
+  --color-accent-600: #ad8a4c;
+  --color-accent-700: #8b6c3c;
+  --color-accent-800: #6f5632;
+  --color-accent-900: #5b472b;
+
+  /* Warm paper surfaces — the logo's cream backdrop */
+  --color-surface-50:  #faf8f3;
+  --color-surface-100: #f3f0e8;
+  --color-surface-200: #e7e2d6;
+  --color-surface-300: #d5cfbf;
+  --color-surface-400: #b9b1a0;
+  --color-surface-500: #9c9382;
+  --color-surface-600: #7f7668;
+  --color-surface-700: #665e53;
+  --color-surface-800: #524b43;
+  --color-surface-900: #433e37;
+
+  /* Ink / dark-mode scale — desaturated forest, tuned for AA contrast */
+  --color-dark-50:  #f4f6f3;
+  --color-dark-100: #e6eae4;
+  --color-dark-200: #c9d1c6;
+  --color-dark-300: #a3aea0;
+  --color-dark-400: #7c877a;
+  --color-dark-500: #5c665a;
+  --color-dark-600: #434c42;
+  --color-dark-700: #313a30;
+  --color-dark-800: #222b23;
+  --color-dark-900: #161d17;
+  --color-dark-950: #0f140f;
+
+  /* ---- Typography ---- */
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Fraunces', 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* ---- Spacing ---- */
+  --spacing-18: 4.5rem;
+  --spacing-22: 5.5rem;
+  --spacing-30: 7.5rem;
+
+  /* ---- Elevation ---- */
+  --shadow-soft: 0 2px 15px -3px rgb(43 55 38 / 0.07), 0 10px 20px -2px rgb(43 55 38 / 0.04);
+  --shadow-card: 0 1px 2px rgb(43 55 38 / 0.04), 0 4px 12px -4px rgb(43 55 38 / 0.06);
+  --shadow-elevated: 0 10px 40px -12px rgb(43 55 38 / 0.18), 0 4px 10px -4px rgb(43 55 38 / 0.06);
+  --shadow-glow: 0 0 0 1px rgb(109 124 92 / 0.12), 0 12px 32px -12px rgb(109 124 92 / 0.35);
+
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
+
+  /* ---- Motion ---- */
+  --animate-fade-in: fade-in 0.5s ease-out both;
+  --animate-slide-up: slide-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-down: slide-down 0.3s ease-out both;
+  --animate-breathe: breathe 6s ease-in-out infinite;
+  --animate-ken-burns: ken-burns 12s ease-out both;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.8s linear infinite;
+}
+
+/* ===========================================================================
+   Semantic tokens — one place that both themes resolve through, so a component
+   never has to hand-maintain a parallel `dark:` colour.
+   =========================================================================== */
+:root {
+  --app-bg: var(--color-surface-50);
+  --app-bg-subtle: var(--color-surface-100);
+  --app-panel: #ffffff;
+  --app-panel-muted: var(--color-surface-100);
+  --app-border: var(--color-surface-200);
+  --app-border-strong: var(--color-surface-300);
+  --app-text: #1d2620;
+  --app-text-muted: #55605a;
+  --app-text-subtle: #646e67;   /* AA on white: 5.1:1 */
+  --app-ring: var(--color-primary-500);
+  --app-overlay: rgb(22 29 23 / 0.45);
+  --app-glass: rgb(250 248 243 / 0.82);
+  --app-shadow: 0 1px 2px rgb(43 55 38 / 0.04), 0 4px 12px -4px rgb(43 55 38 / 0.06);
+}
+
+.dark {
+  --app-bg: var(--color-dark-950);
+  --app-bg-subtle: var(--color-dark-900);
+  --app-panel: var(--color-dark-900);
+  --app-panel-muted: var(--color-dark-800);
+  --app-border: #2b352b;
+  --app-border-strong: #3b473a;
+  --app-text: #eef2ec;
+  --app-text-muted: #b2bdaf;
+  --app-text-subtle: #97a295;   /* AA on --app-bg */
+  --app-ring: var(--color-primary-300);
+  --app-overlay: rgb(0 0 0 / 0.6);
+  --app-glass: rgb(15 20 15 / 0.82);
+  --app-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -8px rgb(0 0 0 / 0.55);
+}
+
+/* Surface utilities built on the semantic tokens */
+@utility surface-page { background-color: var(--app-bg); color: var(--app-text); }
+@utility surface-panel {
+  background-color: var(--app-panel);
+  border-color: var(--app-border);
+  color: var(--app-text);
+}
+@utility surface-muted { background-color: var(--app-panel-muted); color: var(--app-text); }
+@utility text-body { color: var(--app-text); }
+@utility text-muted { color: var(--app-text-muted); }
+@utility text-subtle { color: var(--app-text-subtle); }
+@utility border-app { border-color: var(--app-border); }
+@utility shadow-app { box-shadow: var(--app-shadow); }
+
+/* ===========================================================================
+   Keyframes
+   =========================================================================== */
+@keyframes fade-in   { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slide-up  { from { opacity: 0; transform: translateY(22px) } to { opacity: 1; transform: none } }
+@keyframes slide-down{ from { opacity: 0; transform: translateY(-10px) } to { opacity: 1; transform: none } }
+@keyframes breathe   { 0%, 100% { transform: scale(1); opacity: .75 } 50% { transform: scale(1.06); opacity: 1 } }
+@keyframes ken-burns { from { transform: scale(1.02) } to { transform: scale(1.14) } }
+@keyframes float     { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-14px) } }
+@keyframes shimmer   { from { background-position: -200% 0 } to { background-position: 200% 0 } }
+
+/* ===========================================================================
+   Base — wrapped in @layer base.
+
+   This layering is essential: Tailwind v4 emits utilities inside
+   `@layer utilities`, and per the CSS cascade an UNLAYERED rule always beats
+   a layered one regardless of specificity. Left unlayered, a bare `h1 { color }`
+   here would silently defeat every `text-white` / `text-body` utility in the app.
+   =========================================================================== */
+@layer base {
+
+*, *::before, *::after { min-width: 0; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-size-adjust: 100%;
+  /* Kills the global horizontal scrollbar that decorative blobs used to cause */
+  overflow-x: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--app-bg);
+  color: var(--app-text);
+  line-height: 1.65;
+  font-size: 16px;
+  overflow-x: clip;
+  min-height: 100dvh;
+  transition: background-color .3s ease, color .3s ease;
+}
+
+#root { isolation: isolate; }
+
+img, svg, video, canvas { max-width: 100%; }
+img, video { height: auto; }
+
+h1, h2, h3, h4, h5, h6 { color: var(--app-text); text-wrap: balance; }
+p { text-wrap: pretty; }
+
+/* Form controls inherit the theme instead of the OS */
+input, select, textarea, button { font: inherit; color: inherit; }
+select option { background-color: var(--app-panel); color: var(--app-text); }
+::placeholder { color: var(--app-text-subtle); opacity: 1; }
+:where(input, textarea, select) { color-scheme: light; }
+.dark :where(input, textarea, select) { color-scheme: dark; }
+
+/* ===========================================================================
+   Focus — visible for keyboards, never a stray outline on mouse/tap.
+   This is the fix for the "unwanted outlines" the brief calls out.
+   =========================================================================== */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--app-ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* Mouse users clicking cards/links/buttons should never see a ring */
+a:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+
+::selection { background: var(--color-primary-200); color: var(--color-primary-900); }
+.dark ::selection { background: var(--color-primary-700); color: #fff; }
+
+/* ===========================================================================
+   Scrollbars
+   =========================================================================== */
+* { scrollbar-width: thin; scrollbar-color: var(--color-surface-400) transparent; }
+.dark * { scrollbar-color: var(--color-dark-600) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-surface-400); border-radius: 999px; }
+.dark ::-webkit-scrollbar-thumb { background: var(--color-dark-600); }
+::-webkit-scrollbar-thumb:hover { background: var(--color-surface-500); }
+.dark ::-webkit-scrollbar-thumb:hover { background: var(--color-dark-500); }
+
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* ===========================================================================
+   Typography helpers
+   =========================================================================== */
+.heading-display {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  font-variation-settings: 'SOFT' 20, 'WONK' 0;
+}
+.heading-display-wonky { font-variation-settings: 'SOFT' 40, 'WONK' 1; }
+
+.text-balance { text-wrap: balance; }
+
+.eyebrow {
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--color-primary-600);
+}
+.dark .eyebrow { color: var(--color-primary-300); }
+
+/* A hairline gold rule, echoing the logo's tagline flourishes */
+.rule-gold {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-accent-400), transparent);
+  border: 0;
+}
+
+
+/* ===========================================================================
+   Entry animations.
+   Deliberately CSS rather than JS: content that must be readable (auth forms,
+   page headers) should never depend on a JS animation frame to become visible.
+   `animation-fill-mode: both` + a guaranteed end state means a stalled or
+   disabled animation still leaves the element fully visible.
+   =========================================================================== */
+.enter { animation: slide-up .55s cubic-bezier(.16,1,.3,1) both; }
+.enter-fade { animation: fade-in .5s ease-out both; }
+.enter-1 { animation-delay: .06s }
+.enter-2 { animation-delay: .12s }
+.enter-3 { animation-delay: .18s }
+
+@media (prefers-reduced-motion: reduce) {
+  .enter, .enter-fade { animation: none; opacity: 1; transform: none; }
+}
+
+/* ===========================================================================
+   Components
+   =========================================================================== */
+.glass {
+  background: var(--app-glass);
+  /* Vendor-prefixed declaration must come BEFORE the standard one: the
+     production build's CSS minifier (Lightning CSS) was found to drop
+     whichever of these two comes second when they're otherwise identical,
+     and it was dropping the *unprefixed* property in the previous order —
+     which is the one this project's target browsers actually read, leaving
+     the header rendering with no blur at all despite the class being
+     applied. This order was verified against the real production build. */
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* Gradient wash used behind sections */
+.wash-primary {
+  background-image:
+    radial-gradient(60rem 30rem at 12% -10%, rgb(109 124 92 / .10), transparent 60%),
+    radial-gradient(48rem 26rem at 92% 4%, rgb(201 169 110 / .10), transparent 60%);
+}
+.dark .wash-primary {
+  background-image:
+    radial-gradient(60rem 30rem at 12% -10%, rgb(109 124 92 / .16), transparent 60%),
+    radial-gradient(48rem 26rem at 92% 4%, rgb(201 169 110 / .08), transparent 60%);
+}
+
+/* Skeleton shimmer */
+.skeleton {
+  background: linear-gradient(90deg,
+    var(--app-panel-muted) 25%,
+    color-mix(in oklab, var(--app-panel-muted) 70%, #fff) 37%,
+    var(--app-panel-muted) 63%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+.dark .skeleton {
+  background: linear-gradient(90deg,
+    var(--color-dark-800) 25%,
+    var(--color-dark-700) 37%,
+    var(--color-dark-800) 63%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* Logo images: the mark is dark-on-transparent, so the light variant is
+   swapped in via CSS rather than re-rendering the component. */
+.logo-img { object-fit: contain; }
+
+/* Line clamping */
+.line-clamp-1, .line-clamp-2, .line-clamp-3, .line-clamp-4 {
+  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+}
+.line-clamp-1 { -webkit-line-clamp: 1 }
+.line-clamp-2 { -webkit-line-clamp: 2 }
+.line-clamp-3 { -webkit-line-clamp: 3 }
+.line-clamp-4 { -webkit-line-clamp: 4 }
+
+/* Range slider */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px; border-radius: 999px;
+  background: var(--app-border-strong);
+  outline: none; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--color-primary-500);
+  border: 3px solid var(--app-panel);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .25);
+  cursor: pointer;
+  transition: transform .15s ease;
+}
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); }
+input[type="range"]::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--app-panel);
+  background: var(--color-primary-500); cursor: pointer;
+}
+
+/* Checkbox/radio accent follows the brand */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--color-primary-500); }
+
+/* Safe areas for mobile chrome */
+.safe-area-inset { padding-bottom: max(env(safe-area-inset-bottom, 0px), 0px); }
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+
+/* Recharts should follow the theme */
+.recharts-cartesian-grid line { stroke: var(--app-border); }
+.recharts-text, .recharts-cartesian-axis-tick-value { fill: var(--app-text-muted); }
+.recharts-default-tooltip {
+  background-color: var(--app-panel) !important;
+  border: 1px solid var(--app-border) !important;
+  border-radius: 12px !important;
+  color: var(--app-text) !important;
+  box-shadow: var(--app-shadow) !important;
+}
+.recharts-tooltip-label, .recharts-tooltip-item { color: var(--app-text) !important; }
+.recharts-surface:focus, .recharts-wrapper:focus { outline: none; }
+
+
+/* ===========================================================================
+   Form-control baseline (layered, so utility classes still override).
+   Several pages build selects/inputs inline rather than via <Input/>; these
+   rules guarantee a raw control can never end up unreadable dark-on-dark.
+   =========================================================================== */
+@layer base {
+
+select:not([size]):not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239c9382' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 1rem;
+  padding-right: 2.25rem;
+}
+
+:where(input:not([type='range']):not([type='checkbox']):not([type='radio']), select, textarea) {
+  background-color: var(--app-panel);
+  color: var(--app-text);
+  border-color: var(--app-border);
+  transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+
+:where(input:not([type='range']):not([type='checkbox']):not([type='radio']), select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--color-primary-500);
+  box-shadow: 0 0 0 4px rgb(109 124 92 / 0.15);
+}
+.dark :where(input:not([type='range']):not([type='checkbox']):not([type='radio']), select, textarea):focus-visible {
+  border-color: var(--color-primary-300);
+  box-shadow: 0 0 0 4px rgb(166 187 153 / 0.18);
+}
+
+/* Search inputs: hide the UA clear button, which renders as a dark blob in dark mode */
+input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+}
+
+/* ===========================================================================
+   Accessibility
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* Skip link */
+.skip-link {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -150%);
+  z-index: 200; padding: .65rem 1.1rem; border-radius: 0 0 .75rem .75rem;
+  background: var(--color-primary-600); color: #fff; font-size: .875rem; font-weight: 600;
+  transition: transform .2s ease;
+}
+.skip-link:focus-visible { transform: translate(-50%, 0); }
+
+/* ===========================================================================
+   Mobile responsive improvements
+   =========================================================================== */
+
+/* Ensure authenticated pages have bottom padding for mobile tab bar */
+@media (max-width: 1023px) {
+  /* Cards shouldn't have excessive padding on tiny screens */
+  @layer base {
+    .card-mobile-compact { padding: 1rem; }
+  }
+}
+
+/* Prevent horizontal overflow on any page */
+@layer base {
+  main, section, article { max-width: 100vw; }
+  img { max-width: 100%; height: auto; }
+}
+
+/* Progress bar fill animation */
+@keyframes progress-fill {
+  from { width: 0; }
+}
+
+/* Smooth progress bars */
+.progress-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-primary-500);
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Touch-friendly tap targets */
+@media (pointer: coarse) {
+  button, a, [role="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /* Exception for inline text links and very small UI elements */
+  .inline-link, .eyebrow, [class*="text-xs"], [class*="text-[0."] {
+    min-height: unset;
+    min-width: unset;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Notifications
+   --------------------------------------------------------------------------- */
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(9deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+.bell-ring { transform-origin: 50% 0; animation: bell-ring 1.1s ease-in-out; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.toast-in { animation: toast-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bell-ring, .toast-in { animation: none; }
+}
