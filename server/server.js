@@ -28,6 +28,11 @@ import notificationRoutes from './src/routes/notification.routes.js';
 import contactRoutes from './src/routes/contact.routes.js';
 import newsletterRoutes from './src/routes/newsletter.routes.js';
 
+import dns from 'node:dns';
+
+// Configure DNS servers for MongoDB SRV resolution
+dns.setServers(['8.8.8.8', '8.8.4.4']);
+
 const app = express();
 
 // Behind Render/Railway/Heroku the client IP arrives in X-Forwarded-For; without
