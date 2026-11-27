@@ -51,17 +51,11 @@ function subscribe(callback) {
 export function useFavoritePoses() {
   const favorites = useSyncExternalStore(subscribe, read, () => EMPTY);
 
-  // `alsoIds`: ids of duplicates that were merged into this pose; saving either counts as saved.
-  const isFavorite = useCallback(
-    (id, alsoIds = []) => [id, ...alsoIds].some((x) => favorites.includes(String(x))),
-    [favorites]
-  );
-  const toggleFavorite = useCallback((id, alsoIds = []) => {
-    const all = [id, ...alsoIds].map(String);
+  const isFavorite = useCallback((id) => favorites.includes(String(id)), [favorites]);
+  const toggleFavorite = useCallback((id) => {
+    const key = String(id);
     const current = read();
-    const saved = all.some((x) => current.includes(x));
-    // Un-saving clears every alias, otherwise the pose would still read as saved.
-    write(saved ? current.filter((v) => !all.includes(v)) : [...current, String(id)]);
+    write(current.includes(key) ? current.filter((v) => v !== key) : [...current, key]);
   }, []);
 
   return { favorites, isFavorite, toggleFavorite };

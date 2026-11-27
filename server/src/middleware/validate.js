@@ -1,3 +1,4 @@
+import { AppError } from './errorHandler.js';
 
 export const validate = (schema) => {
   return (req, res, next) => {

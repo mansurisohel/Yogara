@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Mountain, Waves, Landmark, Leaf, Flower2, Lock, Check, ChevronDown, MapPin, Wind, BookOpen, Lightbulb, RotateCcw } from 'lucide-react';
+import { Mountain, Waves, Landmark, Leaf, Flower2, Lock, Check, ChevronDown, MapPin, Wind, BookOpen, Lightbulb } from 'lucide-react';
 import { stageTheme, describeRemaining } from '../../utils/journeyUi';
 
 const ICONS = { mountain: Mountain, waves: Waves, landmark: Landmark, leaf: Leaf, flower: Flower2 };
@@ -97,11 +97,6 @@ function StageCard({ stage, index, isLast, open, onToggle }) {
               </span>
             </span>
             {stage.region && <span className="mt-0.5 flex items-center gap-1 text-xs text-subtle"><MapPin className="h-3 w-3" aria-hidden="true" />{stage.region}</span>}
-            <span className="mt-1 block text-[0.6875rem] text-subtle">
-              {stage.requirements?.xp || stage.requirements?.sessions
-                ? `Requires ${stage.requirements.xp.toLocaleString()} XP and ${stage.requirements.sessions} sessions`
-                : 'Where every journey begins'}
-            </span>
             <span className="mt-2 block text-sm leading-relaxed text-muted">{stage.description}</span>
 
             {current && (
@@ -131,18 +126,11 @@ function StageCard({ stage, index, isLast, open, onToggle }) {
 }
 
 /** The road: one card per stage, with status, live progress and (once unlocked) learning content. */
-export default function JourneyPath({ stages, currentId, onRestart }) {
+export default function JourneyPath({ stages, currentId }) {
   const [openId, setOpenId] = useState(currentId);
   return (
     <section aria-labelledby="path-heading">
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 id="path-heading" className="text-lg font-semibold text-body">Your path</h2>
-        {onRestart && (
-          <button type="button" onClick={onRestart} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-100 hover:text-body dark:hover:bg-dark-800">
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Restart journey
-          </button>
-        )}
-      </div>
+      <h2 id="path-heading" className="mb-5 text-lg font-semibold text-body">Your path</h2>
       <ol>
         {stages.map((stage, i) => (
           <StageCard

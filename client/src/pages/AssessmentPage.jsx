@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronLeft, Check } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import api, { errorMessage } from '../services/api';
+import api from '../services/api';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 
@@ -131,23 +131,19 @@ export default function AssessmentPage() {
     ? (answers[step.id]?.length || 0) > 0
     : answers[step.id] !== undefined;
 
-  const [saveError, setSaveError] = useState('');
-
   const handleNext = async () => {
     if (currentStep < steps.length - 1) {
       setCurrentStep(currentStep + 1);
     } else {
       // Submit assessment
       setLoading(true);
-      setSaveError('');
       try {
         const { data } = await api.put('/api/users/me/assessment', answers);
         updateUser(data.data);
         navigate('/dashboard');
       } catch (err) {
-        // Stay here: skipping ahead would bounce back to the assessment (it is not saved yet).
         console.error('Assessment save failed:', err);
-        setSaveError(errorMessage(err, 'We could not save your answers. Please try again.'));
+        navigate('/dashboard');
       } finally {
         setLoading(false);
       }
@@ -190,16 +186,17 @@ export default function AssessmentPage() {
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
             <h2 className="heading-display text-xl text-body sm:text-2xl">{step.question}</h2>
-            {step.id === 'experience' && (
-              <p className="mt-2 text-sm leading-relaxed text-muted">
-                Everyone starts at <strong className="font-semibold text-body">Level 1 · Beginner</strong>. Intermediate and Advanced unlock as you complete sessions, so we will build on whatever you tell us.
-              </p>
-            )}
             <p className="mb-6 mt-1.5 text-sm text-muted">
               {step.type === 'multi'
                 ? `Choose up to ${step.maxSelect || 3}.`
                 : 'Choose the one that fits best.'}
             </p>
+            {step.id === 'experience' && (
+              <p className="-mt-3 mb-6 rounded-xl border border-app bg-surface-100 p-3 text-xs leading-relaxed text-muted dark:bg-dark-800">
+                Everyone starts at <strong className="font-semibold text-body">Level 1 (Beginner)</strong>. Intermediate and Advanced
+                unlock as you complete sessions, so this answer only helps us tailor your guidance.
+              </p>
+            )}
 
             <div
               className="grid grid-cols-1 gap-3 sm:grid-cols-2"
@@ -247,8 +244,6 @@ export default function AssessmentPage() {
           </motion.div>
         </AnimatePresence>
       </Card>
-
-      {saveError && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{saveError}</p>}
 
       {/* Navigation */}
       <div className="mt-6 flex items-center justify-between gap-4">

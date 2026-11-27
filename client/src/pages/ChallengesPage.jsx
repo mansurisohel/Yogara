@@ -1,14 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import {
-  Trophy,
-  CheckCircle,
-  Clock,
-  Target,
-  Flame,
-  Award,
-  Sparkles,
-} from 'lucide-react';
+import { Trophy, CheckCircle, Clock, Target, Flame, Award, Lock, Sparkles } from 'lucide-react';
 import api from '../services/api';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';

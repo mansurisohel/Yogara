@@ -55,8 +55,11 @@ export const registerUser = async ({ name, email, password }) => {
     throw new AppError('An account with this email already exists', 409, 'EMAIL_TAKEN');
   }
 
-  // Every new account starts at Level 1 (Beginner); higher levels are earned.
-  const user = await User.create({ name, email: cleanEmail, passwordHash: password, progression: { unlockedLevel: 1 } });
+  const user = await User.create({
+    name, email: cleanEmail, passwordHash: password,
+    experience: 'beginner',
+    progression: { unlockedLevel: 1, updatedAt: new Date() }, // everyone starts at Level 1
+  });
   const tokens = await issueTokens(user._id);
   await notify(user._id, {
     key: 'welcome', type: 'welcome', title: `Welcome to Yogara, ${String(name).trim().split(/\s+/)[0]}`,

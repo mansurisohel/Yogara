@@ -7,12 +7,9 @@ import mongoSanitize from 'express-mongo-sanitize';
 import mongoose from 'mongoose';
 import { env } from './src/config/env.js';
 import { connectDB, disconnectDB } from './src/config/db.js';
-import { dropStaleUniqueIndexes } from './src/config/indexes.js';
 import { errorHandler, notFound } from './src/middleware/errorHandler.js';
 import { apiLimiter, aiLimiter } from './src/middleware/rateLimiter.js';
-import { ensureReferenceData, syncJourneyLocations, OFFICIAL_POSE_NAMES } from './src/seed/seedData.js';
-import { cleanupDuplicatePoses } from './src/services/poseCleanup.js';
-import { mongoPoseStore } from './src/services/poseStore.mongo.js';
+import { ensureReferenceData } from './src/seed/seedData.js';
 
 // Route imports
 import authRoutes from './src/routes/auth.routes.js';
@@ -21,6 +18,8 @@ import yogaPoseRoutes from './src/routes/yogaPose.routes.js';
 import sessionRoutes from './src/routes/session.routes.js';
 import moodRoutes from './src/routes/mood.routes.js';
 import progressRoutes from './src/routes/progress.routes.js';
+import progressionRoutes from './src/routes/progression.routes.js';
+import { reconcileIndexes } from './src/utils/indexes.js';
 import aiRoutes from './src/routes/ai.routes.js';
 import journeyRoutes from './src/routes/journey.routes.js';
 import challengeRoutes from './src/routes/challenge.routes.js';
@@ -73,6 +72,7 @@ app.use('/api/yoga/poses', yogaPoseRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/mood', moodRoutes);
 app.use('/api/progress', progressRoutes);
+app.use('/api/progression', progressionRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/journey', journeyRoutes);
 app.use('/api/challenges', challengeRoutes);
@@ -97,10 +97,11 @@ app.use(errorHandler);
 
 const startServer = async () => {
   await connectDB();
+  // Drop stale unique indexes left behind by older schemas (the cause of phantom "duplicate" errors).
   try {
-    await dropStaleUniqueIndexes();
+    await reconcileIndexes();
   } catch (err) {
-    console.error('Index cleanup failed (continuing):', err.message);
+    console.error('Index check failed (continuing):', err.message);
   }
   if (env.AUTO_SEED) {
     try {
@@ -108,15 +109,6 @@ const startServer = async () => {
     } catch (err) {
       console.error('Reference-data check failed (continuing):', err.message);
     }
-  }
-  // Housekeeping that keeps the database consistent with the code. Each step is independent and
-  // safe to repeat; a failure is logged and never stops the server from starting.
-  try {
-    await syncJourneyLocations(); // original destination text + unlock criteria (once per content version)
-    const r = await cleanupDuplicatePoses(mongoPoseStore, { officialNames: OFFICIAL_POSE_NAMES, log: console.log });
-    if (r.removed) console.log(`🧹 Hid ${r.removed} duplicate pose(s) from the library (reversible; see npm run db:dedupe).`);
-  } catch (err) {
-    console.error('Database housekeeping failed (continuing):', err.message);
   }
 
   const server = app.listen(env.PORT, () => {

@@ -116,22 +116,16 @@ const userSchema = new mongoose.Schema(
       totalMinutes: { type: Number, default: 0 },
       badges: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Badge' }],
     },
+    // Practice-level progression. Deliberately NO default for unlockedLevel: accounts that
+    // predate this field stay `undefined` so they can be migrated once (see progression.service.js).
+    progression: {
+      unlockedLevel: { type: Number, min: 1, max: 3 },
+      updatedAt: Date,
+    },
     refreshTokens: {
       type: [refreshSessionSchema],
       select: false,
       default: [],
-    },
-    // Highest practice level (1-3) this account may use. Server-controlled: no API accepts it
-    // from a client. Deliberately has NO default so accounts created before levels existed
-    // (value undefined) can be told apart from new ones (explicitly set to 1 at sign-up).
-    progression: {
-      unlockedLevel: { type: Number, min: 1, max: 3 },
-    },
-    // "Restart journey": stage progress counts only XP and sessions earned AFTER this point.
-    journeyBaseline: {
-      xp: { type: Number, default: 0 },
-      sessions: { type: Number, default: 0 },
-      resetAt: Date,
     },
     // Last known IANA timezone (e.g. Asia/Kolkata); lets the server reason about the user's local "today".
     timezone: { type: String, default: '' },

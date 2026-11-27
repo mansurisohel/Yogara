@@ -138,72 +138,17 @@ both XP and session requirements are met), milestones, badges, a 12-week activit
 recent practice. Badges are awarded automatically after each completed session. Streaks and "today" use
 your own timezone, and a streak you let lapse is shown as 0 rather than a stale number.
 
-## Practice levels
-
-Every new account starts at **Level 1 · Beginner**. Higher levels are earned, and both requirements must be met:
-
-| Level | Requirement |
-|---|---|
-| 1 · Beginner | always unlocked |
-| 2 · Intermediate | 10 completed sessions **and** 300 XP |
-| 3 · Advanced | 30 completed sessions **and** 1,000 XP |
-
-The unlocked level is stored on the server (`user.progression.unlockedLevel`), only ever goes up, and no API accepts
-it from the client. It is enforced on the backend everywhere a level is used: generating a session, starting a session,
-saving your profile, and the onboarding assessment (a self-reported "Advanced" is saved but capped at what you have
-unlocked). Locked levels return `403 LEVEL_LOCKED` with a message saying what is still needed. Accounts that existed
-before levels were introduced keep the level they were already practising at. "Start fresh" resets you to Level 1.
-The tiers are defined in `server/src/services/levelRules.js`. The XP ladder (Seedling, Sprout, ...) is shown as **Rank**.
-
-## Troubleshooting
-
-**"This slug is already in use" / duplicate-key error when generating a session.** Generated sessions have no
-`slug`. This error means MongoDB still holds a unique `slug` index from an older version of the schema, so every new
-session collides on `slug: null`. The server now drops such stale unique indexes on start-up (and retries once if one
-is hit while generating). To do it by hand: `cd server && npm run db:repair`.
-
 ## Session timing
 
-Sessions are built around a fixed **number of steps** that depends on the length you choose, so they never turn
-into a rushed parade of poses:
-
-| Length | Steps | Typical hold |
-|---|---|---|
-| 5 min | 6 | 40–60 s |
-| 10 min | 8 | 50–110 s |
-| 15 min | 8 | 75–170 s |
-| 20 min | 8 | 90–210 s |
-| 30 / 45 / 60 min | 14 / 20 / 26 | longer sessions add steps gradually |
-
-A step is one timed pose, and a pose practised on both sides counts as two (right, then left). The structure is
-warm-up (opening breath + gentle mobiliser) → main practice → cooldown → closing relaxation. Because fewer steps
-mean longer holds, longer sessions prefer slow floor-based poses that are naturally held for a couple of minutes,
-and each kind of pose has its own sensible maximum. Durations always add up to exactly the time you chose,
-left and right sides get equal time, no pose is shorter than 30 s, and a pose is never repeated in a session
-of up to 20 minutes. Level decides which poses are eligible; the structure is in `structureFor()` in
-`server/src/services/sessionPlanner.js`.
-
-## Duplicate poses
-
-Poses are matched by **identity**, not just name: `"Happy Baby Pose (60 seconds)"`, `"Seated Cat-Cow"`,
-`"Equal Breathing"` and similar variants are recognised as poses already in the library
-(`server/src/services/poseIdentity.js`). The library API never returns duplicates, a pose can't be picked twice in a
-session, the admin API refuses to create one (`409 DUPLICATE_POSE`), and the server hides existing duplicates on
-start-up (the official entry is kept; sessions and history are re-pointed to it first). To preview or do it by hand:
-`npm run db:dedupe -- --dry-run`, `npm run db:dedupe`, and `npm run db:dedupe -- --purge` to delete them for good.
-
-## Journey
-
-Destinations unlock strictly in order (Rishikesh → Himalayas → Mysore → Kerala → Tamil Nadu), each needing both
-XP and sessions. Journey progress counts from a **baseline**: "Restart journey" on the Journey page (or
-`npm run db:reset-journey -- --email you@example.com`) moves it to your current totals, so the road starts again at
-Rishikesh while XP, rank, badges and history are kept. The destination text and unlock criteria come from
-`server/src/seed/catalog.js` and are brought back in line once per `JOURNEY_CONTENT_VERSION`.
+Each session has one **target hold** (from level, intensity and length). Every pose gets that hold times a small,
+explainable factor (pose type, difficulty vs. your level, position in the sequence, importance), then times are
+fitted so they add up to exactly the chosen duration. Left and right sides always get equal time, the closing
+relaxation is about 10% of the session, and no pose is shorter than 30 seconds.
 
 ## Tests
 
 
 ```bash
-cd server && npm test      # session planner & timing, levels & progression (incl. service-level), env, refresh tokens, notifications, journey, stale-index repair
+cd server && npm test      # session planner & timing balance, env, refresh tokens, dates, notifications, journey rules
 cd client && npm test      # library filtering, pose-image matching, time helpers, journey UI helpers
 ```

@@ -5,10 +5,10 @@ import {
   Timer, Activity, Lock, LogOut, MonitorSmartphone, Trophy, RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { useProgression } from '../hooks/useProgression';
+import { requirementText } from '../components/progression/PracticeLevelsCard';
 import api, { errorMessage } from '../services/api';
 import { setTokens } from '../services/authStorage';
-import { useProgression } from '../hooks/useProgression';
-import LevelLadder from '../components/levels/LevelLadder';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Modal from '../components/ui/Modal';
@@ -95,7 +95,14 @@ function Notice({ tone = 'success', children }) {
 export default function ProfilePage() {
   const { user, updateUser, logout, logoutAllDevices } = useAuth();
   const navigate = useNavigate();
-  const { progression, reload: reloadProgression } = useProgression();
+  const { progression } = useProgression();
+
+  // Locked levels are shown but can't be chosen (the server also refuses them).
+  const experienceOptions = EXPERIENCE.map((o, i) => {
+    const tier = progression?.tiers?.[i];
+    const locked = i > 0 && !tier?.unlocked;
+    return locked ? { ...o, label: `${o.label} 🔒`, disabled: true, title: requirementText(tier) || 'Locked' } : o;
+  });
 
   /* ------------------------- Details & preferences ------------------------- */
   const [form, setForm] = useState(() => formFromUser(user));
@@ -135,15 +142,12 @@ export default function ProfilePage() {
       setForm(next);
       setBaseline(next);
       setSaveState({ ok: true, message: 'Your profile has been saved.' });
-      reloadProgression();
     } catch (err) {
       setSaveState({ ok: false, message: errorMessage(err, 'We could not save your changes.') });
     } finally {
       setSaving(false);
     }
   };
-
-  const levelHint = 'Sets which poses are used and how long they are held. Higher levels unlock as you practise.';
 
   const discard = () => { setForm(baseline); setSaveState(null); };
 
@@ -215,7 +219,6 @@ export default function ProfilePage() {
     try {
       const { data } = await api.delete('/api/users/me/history');
       updateUser(data.data);
-      reloadProgression();
       setCleared(true);
       closeClear();
       localStorage.removeItem('yogara_dismissed_notifs'); // notifications are derived from history
@@ -274,7 +277,7 @@ export default function ProfilePage() {
                   <div className="flex items-center gap-2">
                     <Trophy className="h-4 w-4 text-primary-700 dark:text-primary-300" aria-hidden="true" />
                     <span className="text-sm font-semibold text-primary-900 dark:text-primary-100">
-                      Rank {progress.current.level} · {progress.current.name}
+                      Level {progress.current.level} · {progress.current.name}
                     </span>
                   </div>
                   <span className="text-xs font-medium text-primary-700 dark:text-primary-300">{(g.xp || 0).toLocaleString()} XP</span>
@@ -285,7 +288,7 @@ export default function ProfilePage() {
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={progress.percent}
-                  aria-label="Progress to next rank"
+                  aria-label="Progress to next level"
                 >
                   <div className="h-full rounded-full bg-primary-600 transition-[width] duration-700 dark:bg-primary-300" style={{ width: `${progress.percent}%` }} />
                 </div>
@@ -345,22 +348,7 @@ export default function ProfilePage() {
               description="Yogara uses these as the defaults when it builds your sessions. You can still change them for any single session."
             >
               <div className="space-y-6">
-                <Segmented
-                  label="Your level"
-                  hint={levelHint}
-                  options={EXPERIENCE.map((o) => {
-                    const tier = progression?.tiers?.find((t) => t.key === o.value);
-                    const locked = tier && !tier.unlocked;
-                    return {
-                      ...o,
-                      disabled: locked,
-                      disabledReason: locked ? `Unlocks after ${tier.remaining.sessions} more sessions and ${tier.remaining.xp} XP` : undefined,
-                    };
-                  })}
-                  value={form.experience}
-                  onChange={set('experience')}
-                />
-                {progression?.tiers?.some((t) => !t.unlocked) && <LevelLadder progression={progression} compact />}
+                <Segmented label="Your level" hint={`Sets which poses are used and how long they are held. ${progression?.next ? requirementText(progression.next) : 'All levels are unlocked.'}`} options={experienceOptions} value={form.experience} onChange={set('experience')} />
                 <ChoiceChips label="Goals" hint="Choose all that apply." multiple options={GOALS} value={form.goals} onChange={set('goals')} />
                 <ChoiceChips label="Preferred session length" options={DURATIONS} value={form.preferredDuration} onChange={set('preferredDuration')} />
                 <Segmented label="Intensity" hint="Gentle holds poses a little shorter and favours calming poses." options={INTENSITIES} value={form.intensity} onChange={set('intensity')} />
@@ -438,7 +426,7 @@ export default function ProfilePage() {
               <p className="font-semibold">This can't be undone.</p>
               <ul className="mt-1.5 list-inside list-disc space-y-0.5 text-red-700/90 dark:text-red-200/80">
                 <li>All completed sessions and time capsule entries</li>
-                <li>XP, rank, badges, your streak and unlocked levels</li>
+                <li>XP, level, badges, and your streak</li>
                 <li>Recommendation history</li>
               </ul>
             </div>

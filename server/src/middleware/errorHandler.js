@@ -31,15 +31,23 @@ export const errorHandler = (err, req, res, _next) => {
     code = 'INVALID_ID';
   }
 
-  // Mongoose duplicate key
+  // Mongo duplicate key. Only a duplicate EMAIL on users means "account exists" - any other
+  // unique index (including stale ones left over in an old database) must not be mislabelled.
   if (err.code === 11000) {
     statusCode = 409;
-    const field = Object.keys(err.keyValue || {})[0] || 'value';
-    // Only an email clash is really "an account already exists". Anything else is a
-    // data problem, so say so (and log the index to make it easy to diagnose).
-    message = field === 'email' ? 'An account with this email already exists' : `This ${field} is already in use`;
-    if (field !== 'email') console.error(`Duplicate key on "${field}" (${err.message})`);
-    code = 'DUPLICATE';
+    const field = Object.keys(err.keyPattern || err.keyValue || {})[0];
+    const where = /collection: (\S+) index: (\S+)/.exec(err.message || '');
+    if (field === 'email' && /\.users\b/.test(where?.[1] || 'users')) {
+      message = 'An account with this email already exists';
+      code = 'EMAIL_TAKEN';
+    } else {
+      message = 'That record already exists. Please try again.';
+      code = 'DUPLICATE';
+      console.error(
+        `[duplicate key] ${req.method} ${req.originalUrl} -> collection=${where?.[1] || '?'} index=${where?.[2] || '?'} ` +
+          `key=${JSON.stringify(err.keyValue || {})}. If this index is not declared in a Mongoose schema it is stale: run "npm run db:indexes -- --fix".`
+      );
+    }
   }
 
   // Mongoose validation error
@@ -89,6 +97,7 @@ export const errorHandler = (err, req, res, _next) => {
     success: false,
     message,
     ...(code && { code }),
+    ...(err.details && { details: err.details }),
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   };
 

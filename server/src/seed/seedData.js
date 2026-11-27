@@ -4,83 +4,109 @@ import YogaPose from '../models/YogaPose.js';
 import Challenge from '../models/Challenge.js';
 import JourneyLocation from '../models/JourneyLocation.js';
 import Badge from '../models/Badge.js';
-import {
-  poses, challenges, journeyLocations, badges, BILATERAL_POSES, slugify, JOURNEY_CONTENT_VERSION, OFFICIAL_POSE_NAMES,
-} from './catalog.js';
-import { canonicalKey } from '../services/poseIdentity.js';
-import { cleanupDuplicatePoses } from '../services/poseCleanup.js';
-import { mongoPoseStore } from '../services/poseStore.mongo.js';
 
-export { OFFICIAL_POSE_NAMES };
+const poses = [
+  { name: 'Mountain Pose', sanskritName: 'Tadasana', difficulty: 'beginner', description: 'The foundation of all standing poses. Mountain Pose improves posture, balance, and calm focus.', instructions: ['Stand tall with feet hip-width apart', 'Distribute weight evenly across both feet', 'Engage your thighs, lift your kneecaps', 'Lengthen your tailbone toward the floor', 'Roll shoulders back and down, arms at sides', 'Crown of head reaches toward the ceiling'], breathingGuidance: 'Breathe deeply and steadily. Inhale through the nose, exhale through the mouth.', defaultDuration: 30, categories: ['standing'], targetAreas: ['full_body', 'legs', 'core'], commonMistakes: ['Locking the knees', 'Slouching shoulders', 'Shifting weight to one foot'], benefits: ['Improves posture', 'Strengthens legs', 'Promotes body awareness'] },
+  { name: 'Tree Pose', sanskritName: 'Vrksasana', difficulty: 'beginner', description: 'A standing balance pose that strengthens the legs and opens the hips while promoting focus and concentration.', instructions: ['Begin in Mountain Pose', 'Shift weight onto your left foot', 'Place right foot on inner left thigh or calf (never on the knee)', 'Press foot and thigh together', 'Bring hands to heart center or extend overhead', 'Fix your gaze on a steady point'], breathingGuidance: 'Breathe steadily. Let your breath anchor your balance.', defaultDuration: 30, categories: ['standing', 'balance'], targetAreas: ['legs', 'hips', 'core'], commonMistakes: ['Placing foot on the knee', 'Leaning to one side', 'Tensing the shoulders'] },
+  { name: 'Warrior I', sanskritName: 'Virabhadrasana I', difficulty: 'beginner', description: 'A powerful standing pose that builds strength in the legs and opens the chest and shoulders.', instructions: ['Step right foot forward into a lunge', 'Turn back foot out 45 degrees', 'Bend front knee over ankle', 'Square hips to the front', 'Raise arms overhead, palms facing', 'Lift chest and gaze slightly upward'], breathingGuidance: 'Inhale as you raise your arms. Exhale to deepen the lunge.', defaultDuration: 30, categories: ['standing'], targetAreas: ['legs', 'hips', 'shoulders', 'core'], commonMistakes: ['Front knee extending past ankle', 'Not squaring the hips', 'Compressing the lower back'] },
+  { name: 'Warrior II', sanskritName: 'Virabhadrasana II', difficulty: 'beginner', description: 'Opens the hips and strengthens the legs while building stamina and concentration.', instructions: ['Stand with feet wide apart', 'Turn right foot out 90 degrees', 'Bend right knee over ankle', 'Extend arms parallel to the floor', 'Gaze over right fingertips', 'Keep torso centered between legs'], breathingGuidance: 'Breathe deeply. Maintain steady breath as you hold the pose.', defaultDuration: 30, categories: ['standing', 'hip_opener'], targetAreas: ['legs', 'hips', 'arms', 'core'], commonMistakes: ['Knee collapsing inward', 'Leaning toward the front leg', 'Dropping the back arm'] },
+  { name: 'Triangle Pose', sanskritName: 'Trikonasana', difficulty: 'intermediate', description: 'Stretches the legs, hips, and spine while opening the chest and strengthening the core.', instructions: ['Stand with feet wide apart', 'Turn right foot out, left foot slightly in', 'Extend arms to sides', 'Reach right hand toward right shin or floor', 'Extend left arm toward ceiling', 'Stack shoulders and gaze upward'], breathingGuidance: 'Inhale to lengthen the spine. Exhale to deepen the stretch.', defaultDuration: 30, categories: ['standing', 'twist'], targetAreas: ['legs', 'hips', 'spine', 'core'], commonMistakes: ['Collapsing the chest', 'Bending the front knee', 'Rounding the spine'] },
+  { name: 'Chair Pose', sanskritName: 'Utkatasana', difficulty: 'beginner', description: 'Strengthens the legs, core, and upper back while building endurance and mental focus.', instructions: ['Stand with feet together or hip-width', 'Bend knees as if sitting in a chair', 'Keep knees behind toes', 'Raise arms overhead', 'Engage your core', 'Keep weight in your heels'], breathingGuidance: 'Inhale to lengthen. Exhale to sit deeper.', defaultDuration: 30, categories: ['standing'], targetAreas: ['legs', 'core', 'shoulders'], commonMistakes: ['Knees going past toes', 'Rounding the back', 'Not engaging the core'] },
+  { name: 'Downward-Facing Dog', sanskritName: 'Adho Mukha Svanasana', difficulty: 'beginner', description: 'An essential pose that stretches the entire body, builds upper body strength, and calms the mind.', instructions: ['Start on hands and knees', 'Tuck toes and lift hips up and back', 'Straighten legs as much as comfortable', 'Press hands firmly into the mat', 'Relax head between arms', 'Push hips toward the ceiling'], breathingGuidance: 'Breathe deeply. Each exhale, try to press heels closer to the floor.', defaultDuration: 45, categories: ['standing', 'inversion'], targetAreas: ['full_body', 'shoulders', 'legs', 'back'], commonMistakes: ['Rounding the back', 'Locking the elbows', 'Bearing too much weight on the wrists'] },
+  { name: 'Cobra Pose', sanskritName: 'Bhujangasana', difficulty: 'beginner', description: 'A gentle backbend that strengthens the spine and opens the chest, shoulders, and abdomen.', instructions: ['Lie face down with legs extended', 'Place hands under shoulders', 'Press into hands and slowly lift chest', 'Keep elbows slightly bent', 'Keep shoulders away from ears', 'Engage your back muscles, not just your arms'], breathingGuidance: 'Inhale as you lift. Hold and breathe steadily.', defaultDuration: 30, categories: ['prone', 'backbend'], targetAreas: ['back', 'chest', 'shoulders', 'core'], commonMistakes: ['Overusing arm strength', 'Compressing the lower back', 'Lifting too high too quickly'] },
+  { name: "Child's Pose", sanskritName: 'Balasana', difficulty: 'beginner', description: 'A restful pose that gently stretches the hips, thighs, and spine. A calming reset at any point in practice.', instructions: ['Kneel on the floor, big toes touching', 'Sit back on your heels', 'Fold forward, extending arms in front', 'Rest forehead on the mat', 'Let your entire body relax', 'Breathe into your back'], breathingGuidance: 'Slow, deep breaths. Feel your back expand with each inhale.', defaultDuration: 45, categories: ['restorative', 'forward_bend'], targetAreas: ['back', 'hips', 'shoulders'], commonMistakes: ['Keeping hips lifted off heels', 'Holding tension in the neck', 'Not fully relaxing'] },
+  { name: 'Cat-Cow Stretch', sanskritName: 'Marjaryasana-Bitilasana', difficulty: 'beginner', description: 'A gentle flow between two poses that warms the body and brings flexibility to the spine.', instructions: ['Start on hands and knees', 'Cow: Inhale, drop belly, lift head and tailbone', 'Cat: Exhale, round spine, tuck chin and tailbone', 'Move slowly with your breath', 'Keep wrists under shoulders, knees under hips', 'Repeat for several breaths'], breathingGuidance: 'Inhale for Cow (belly drops). Exhale for Cat (spine rounds).', defaultDuration: 60, categories: ['seated', 'backbend', 'forward_bend'], targetAreas: ['spine', 'back', 'core'], commonMistakes: ['Moving too quickly', 'Not coordinating breath with movement', 'Collapsing in the shoulders'] },
+  { name: 'Seated Forward Bend', sanskritName: 'Paschimottanasana', difficulty: 'beginner', description: 'A calming forward fold that stretches the entire back body — hamstrings, spine, and shoulders.', instructions: ['Sit with legs extended in front', 'Flex your feet', 'Inhale and lengthen your spine', 'Exhale and fold forward from the hips', 'Reach toward your feet or shins', 'Keep your back as long as possible'], breathingGuidance: 'Inhale to lengthen. Exhale to deepen the fold.', defaultDuration: 45, categories: ['seated', 'forward_bend'], targetAreas: ['legs', 'back', 'spine'], commonMistakes: ['Rounding the upper back', 'Forcing the fold', 'Bending the knees excessively'] },
+  { name: 'Bridge Pose', sanskritName: 'Setu Bandhasana', difficulty: 'beginner', description: 'A gentle backbend that strengthens the glutes, legs, and core while opening the chest.', instructions: ['Lie on your back, knees bent, feet hip-width', 'Press feet and arms into the floor', 'Lift hips toward the ceiling', 'Roll shoulders underneath', 'Interlace fingers under your back', 'Hold and breathe'], breathingGuidance: 'Inhale to lift. Exhale to hold and deepen.', defaultDuration: 30, categories: ['supine', 'backbend'], targetAreas: ['back', 'legs', 'core', 'chest'], commonMistakes: ['Knees splaying outward', 'Compressing the neck', 'Not engaging the glutes'] },
+  { name: 'Seated Spinal Twist', sanskritName: 'Ardha Matsyendrasana', difficulty: 'beginner', description: 'A seated twist that improves spinal mobility and relieves tension in the back and hips.', instructions: ['Sit with legs extended', 'Bend right knee, place right foot outside left thigh', 'Inhale and lengthen the spine', 'Exhale and twist to the right', 'Place left elbow on outside of right knee', 'Look over your right shoulder'], breathingGuidance: 'Inhale to lengthen. Exhale to twist deeper.', defaultDuration: 30, categories: ['seated', 'twist'], targetAreas: ['spine', 'back', 'hips'], commonMistakes: ['Rounding the back while twisting', 'Forcing the twist', 'Lifting the sitting bones'] },
+  { name: 'Corpse Pose', sanskritName: 'Savasana', difficulty: 'beginner', description: 'The final relaxation pose. Allows the body and mind to fully absorb the benefits of practice.', instructions: ['Lie flat on your back', 'Let arms rest at sides, palms up', 'Let feet fall open naturally', 'Close your eyes', 'Release all muscular effort', 'Allow your breath to be natural'], breathingGuidance: 'Let your breath be completely natural. No effort.', defaultDuration: 120, categories: ['supine', 'restorative', 'meditation'], targetAreas: ['full_body'], commonMistakes: ['Fidgeting', 'Not fully releasing tension', 'Falling asleep (though it can be okay)'] },
+  { name: 'Plank Pose', sanskritName: 'Phalakasana', difficulty: 'beginner', description: 'A full-body strengthening pose that builds core stability and upper body endurance.', instructions: ['Start on hands and knees', 'Step feet back, forming a straight line', 'Engage your core', 'Keep shoulders over wrists', 'Hold your body firm like a plank', 'Gaze slightly ahead of your hands'], breathingGuidance: 'Breathe steadily. Do not hold your breath.', defaultDuration: 30, categories: ['arm_balance'], targetAreas: ['core', 'arms', 'shoulders', 'full_body'], commonMistakes: ['Hips sagging', 'Hips piking up', 'Holding breath'] },
+  { name: 'Low Lunge', sanskritName: 'Anjaneyasana', difficulty: 'beginner', description: 'A deep hip-opening pose that stretches the hip flexors and builds leg strength.', instructions: ['Step right foot forward between hands', 'Lower left knee to the floor', 'Slide left knee back for a deeper stretch', 'Lift torso upright', 'Raise arms overhead', 'Gently press hips forward and down'], breathingGuidance: 'Inhale to lift. Exhale to press deeper into the stretch.', defaultDuration: 30, categories: ['standing', 'hip_opener'], targetAreas: ['hips', 'legs', 'core'], commonMistakes: ['Front knee past ankle', 'Not engaging the core', 'Compressing the lower back'] },
+  { name: 'Pigeon Pose', sanskritName: 'Eka Pada Rajakapotasana', difficulty: 'intermediate', description: 'A deep hip opener that releases tension in the hips and can be deeply relaxing.', instructions: ['From Downward Dog, bring right knee forward', 'Place right knee behind right wrist', 'Extend left leg back', 'Square your hips', 'Walk hands forward and lower torso', 'Rest forehead on stacked hands or mat'], breathingGuidance: 'Breathe slowly and deeply. Let each exhale release tension.', defaultDuration: 60, categories: ['hip_opener', 'forward_bend'], targetAreas: ['hips', 'legs', 'back'], commonMistakes: ['Hips not square', 'Collapsing into the stretch', 'Strain on the front knee'] },
+  { name: 'Warrior III', sanskritName: 'Virabhadrasana III', difficulty: 'intermediate', description: 'An advanced balance pose that strengthens the entire posterior chain while improving focus.', instructions: ['Begin in Warrior I', 'Lean forward, shifting weight to front foot', 'Lift back leg parallel to the floor', 'Extend arms forward or alongside body', 'Keep hips level', 'Engage standing leg and core'], breathingGuidance: 'Breathe steadily to maintain balance.', defaultDuration: 20, categories: ['standing', 'balance'], targetAreas: ['legs', 'core', 'back', 'shoulders'], commonMistakes: ['Opening the hip of the lifted leg', 'Rounding the back', 'Not engaging the core'] },
+  { name: 'Half Moon Pose', sanskritName: 'Ardha Chandrasana', difficulty: 'intermediate', description: 'A balancing pose that strengthens the legs, opens the hips, and challenges coordination.', instructions: ['Begin in Triangle Pose', 'Bend front knee and step back foot in', 'Lift back leg parallel to floor', 'Place bottom hand on floor or block', 'Open hips and chest to the side', 'Extend top arm toward ceiling'], breathingGuidance: 'Steady, rhythmic breath supports balance.', defaultDuration: 20, categories: ['standing', 'balance'], targetAreas: ['legs', 'hips', 'core'], commonMistakes: ['Dropping the lifted leg', 'Collapsing the chest', 'Locking the standing knee'] },
+  { name: 'Camel Pose', sanskritName: 'Ustrasana', difficulty: 'intermediate', description: 'A heart-opening backbend that stretches the front body and strengthens the back.', instructions: ['Kneel with knees hip-width apart', 'Place hands on lower back for support', 'Lift chest toward the ceiling', 'Gradually reach hands back toward heels', 'Keep hips over knees', 'Let head drop back gently'], breathingGuidance: 'Inhale to open the chest. Exhale to deepen slowly.', defaultDuration: 20, categories: ['backbend'], targetAreas: ['chest', 'spine', 'hips', 'shoulders'], commonMistakes: ['Compressing the lower back', 'Not engaging the core', 'Rushing into the full expression'] },
+  { name: 'Boat Pose', sanskritName: 'Navasana', difficulty: 'intermediate', description: 'A core-strengthening pose that builds abdominal and hip flexor strength.', instructions: ['Sit with knees bent, feet on floor', 'Lean back slightly, lift feet off floor', 'Straighten legs to form a V shape', 'Extend arms parallel to the floor', 'Engage your core strongly', 'Balance on your sitting bones'], breathingGuidance: 'Breathe steadily. Do not hold your breath.', defaultDuration: 20, categories: ['seated', 'balance'], targetAreas: ['core', 'hips', 'legs'], commonMistakes: ['Rounding the back', 'Holding breath', 'Letting shoulders creep up'] },
+  { name: 'Extended Side Angle', sanskritName: 'Utthita Parsvakonasana', difficulty: 'intermediate', description: 'A standing pose that strengthens the legs, stretches the side body, and builds stamina.', instructions: ['Stand in Warrior II position', 'Place right forearm on right thigh', 'Extend left arm over left ear', 'Create one long line from foot to fingertips', 'Open your chest toward the ceiling', 'Engage your core'], breathingGuidance: 'Inhale to lengthen. Exhale to stretch deeper.', defaultDuration: 30, categories: ['standing'], targetAreas: ['legs', 'hips', 'core', 'shoulders'], commonMistakes: ['Collapsing onto the front thigh', 'Not opening the chest', 'Front knee going past ankle'] },
+  { name: 'Garland Pose', sanskritName: 'Malasana', difficulty: 'beginner', description: 'A deep squat that opens the hips and strengthens the lower body while improving mobility.', instructions: ['Stand with feet slightly wider than hip-width', 'Turn toes out slightly', 'Squat down as low as comfortable', 'Bring hands to prayer at heart center', 'Press elbows against inner knees', 'Lengthen your spine'], breathingGuidance: 'Breathe deeply. Let each exhale help you settle deeper.', defaultDuration: 30, categories: ['standing', 'hip_opener'], targetAreas: ['hips', 'legs', 'ankles'], commonMistakes: ['Heels lifting off the floor', 'Rounding the spine', 'Knees collapsing inward'] },
+  { name: 'Shoulder Stand', sanskritName: 'Sarvangasana', difficulty: 'advanced', description: 'An inversion that strengthens the core and shoulders while calming the nervous system.', instructions: ['Lie on your back', 'Lift legs overhead using core strength', 'Support lower back with hands', 'Straighten legs toward ceiling', 'Keep weight on shoulders, not neck', 'Hold steadily'], breathingGuidance: 'Breathe calmly and steadily in the pose.', defaultDuration: 30, categories: ['inversion'], targetAreas: ['core', 'shoulders', 'back'], commonMistakes: ['Bearing weight on the neck', 'Turning the head', 'Not engaging the core'], contraindications: ['Neck injuries', 'High blood pressure', 'Glaucoma'] },
+  { name: 'Legs Up The Wall', sanskritName: 'Viparita Karani', difficulty: 'beginner', description: 'A restorative inversion that promotes relaxation and gentle circulation.', instructions: ['Sit sideways next to a wall', 'Swing legs up the wall as you lie back', 'Scoot hips close to the wall', 'Let arms rest at sides', 'Close your eyes and relax', 'Stay for several minutes'], breathingGuidance: 'Slow, natural breathing. No effort needed.', defaultDuration: 120, categories: ['restorative', 'inversion', 'supine'], targetAreas: ['legs', 'back', 'full_body'], commonMistakes: ['Hips too far from wall', 'Tension in the legs', 'Not staying long enough'] },
+  { name: 'Puppy Pose', sanskritName: 'Uttana Shishosana', difficulty: 'beginner', description: 'A gentle backbend that opens the shoulders and stretches the spine.', instructions: ['Start on hands and knees', 'Walk hands forward', 'Lower chest toward the floor', 'Keep hips over knees', 'Rest forehead on the mat', 'Press hands into the floor gently'], breathingGuidance: 'Breathe deeply into the chest opening.', defaultDuration: 30, categories: ['forward_bend', 'backbend'], targetAreas: ['shoulders', 'spine', 'chest'], commonMistakes: ['Compressing the lower back', 'Dropping hips forward', 'Tensing the neck'] },
+  { name: 'Happy Baby Pose', sanskritName: 'Ananda Balasana', difficulty: 'beginner', description: 'A playful hip opener that relieves stress and gently stretches the groin and spine.', instructions: ['Lie on your back', 'Draw knees toward armpits', 'Grab the outer edges of your feet', 'Open knees wider than torso', 'Gently press knees toward the floor', 'Rock gently side to side if it feels good'], breathingGuidance: 'Relaxed, playful breathing. Enjoy the stretch.', defaultDuration: 45, categories: ['supine', 'hip_opener'], targetAreas: ['hips', 'back', 'spine'], commonMistakes: ['Lifting head and shoulders', 'Forcing the stretch', 'Tensing the neck'] },
+  { name: 'Standing Forward Bend', sanskritName: 'Uttanasana', difficulty: 'beginner', description: 'A calming forward fold that stretches the hamstrings and releases tension in the back.', instructions: ['Stand with feet hip-width apart', 'Hinge at the hips', 'Fold forward with a long spine', 'Let hands rest on shins, floor, or grab elbows', 'Relax head and neck completely', 'Keep a slight bend in the knees'], breathingGuidance: 'Exhale to fold deeper. Inhale to lengthen slightly.', defaultDuration: 30, categories: ['standing', 'forward_bend'], targetAreas: ['legs', 'back', 'spine'], commonMistakes: ['Locking the knees', 'Rounding the back excessively', 'Forcing the stretch'] },
+  { name: 'Reclined Bound Angle', sanskritName: 'Supta Baddha Konasana', difficulty: 'beginner', description: 'A restorative pose that opens the hips and chest while deeply relaxing the body.', instructions: ['Lie on your back', 'Bring soles of feet together', 'Let knees fall open to the sides', 'Place arms comfortably at sides', 'Close your eyes', 'Rest and breathe deeply'], breathingGuidance: 'Long, slow breaths. Let gravity do the stretching.', defaultDuration: 90, categories: ['supine', 'restorative', 'hip_opener'], targetAreas: ['hips', 'chest', 'full_body'], commonMistakes: ['Forcing knees down', 'Tension in the shoulders', 'Not using support under knees if needed'] },
+  { name: 'Deep Breathing', sanskritName: 'Pranayama', difficulty: 'beginner', description: 'Focused deep breathing to calm the nervous system and center the mind.', instructions: ['Sit or lie comfortably', 'Close your eyes', 'Inhale slowly through the nose for 4 counts', 'Hold for 4 counts', 'Exhale slowly through the nose for 6 counts', 'Repeat for several rounds'], breathingGuidance: 'Inhale 4 counts, hold 4 counts, exhale 6 counts.', defaultDuration: 120, categories: ['breathing', 'meditation'], targetAreas: ['full_body'], commonMistakes: ['Breathing too quickly', 'Tensing the jaw or shoulders', 'Shallow breathing'] },
+  { name: 'Seated Meditation', sanskritName: 'Dhyana', difficulty: 'beginner', description: 'A period of quiet stillness to cultivate awareness, presence, and inner calm.', instructions: ['Sit comfortably with spine upright', 'Rest hands on knees or in lap', 'Close your eyes gently', 'Bring attention to your breath', 'When the mind wanders, gently return to breath', 'Maintain a relaxed but alert posture'], breathingGuidance: 'Natural breathing. Simply observe the breath without changing it.', defaultDuration: 120, categories: ['meditation', 'seated'], targetAreas: ['full_body'], commonMistakes: ['Trying to force thoughts away', 'Slouching', 'Getting frustrated with a wandering mind'] },
+];
 
-const upsertAll = (Model, docs, key) =>
-  Model.bulkWrite(docs.map((doc) => ({ updateOne: { filter: { [key]: doc[key] }, update: { $setOnInsert: doc }, upsert: true } })));
+const challenges = [
+  { title: '7-Day Consistency Challenge', description: 'Complete at least one yoga session every day for 7 consecutive days.', type: 'weekly', criteria: { sessionsRequired: 7, streak: 7 }, xpReward: 200 },
+  { title: 'Morning Yogi', description: 'Complete 3 yoga sessions before 10 AM this week.', type: 'weekly', criteria: { sessionsRequired: 3 }, xpReward: 150 },
+  { title: 'Balance Master', description: 'Practice 5 balance poses this month.', type: 'monthly', criteria: { sessionsRequired: 5 }, xpReward: 300 },
+  { title: 'Breath Focus', description: 'Complete 3 sessions that include breathing exercises.', type: 'weekly', criteria: { sessionsRequired: 3 }, xpReward: 100 },
+  { title: 'Marathon Month', description: 'Practice for a total of 300 minutes this month.', type: 'monthly', criteria: { durationRequired: 300 }, xpReward: 500 },
+];
+
+const journeyLocations = [
+  { name: 'Rishikesh', slug: 'rishikesh', description: 'The yoga capital of the world, nestled in the foothills of the Himalayas along the banks of the sacred Ganges.', region: 'Uttarakhand, India', order: 1, unlockCriteria: { xpRequired: 0, sessionsRequired: 0 }, educationalContent: [{ title: 'The Birthplace of Modern Yoga', content: 'Rishikesh has been a spiritual center for millennia. In the 1960s, it gained international fame when The Beatles visited Maharishi Mahesh Yogi. Today, it remains a global hub for yoga teacher training and practice.', type: 'history' }], breathingExercises: [{ name: 'Nadi Shodhana', description: 'Alternate nostril breathing for balance and calm.', duration: 5, instructions: ['Close right nostril with thumb', 'Inhale through left nostril', 'Close left nostril with ring finger', 'Exhale through right nostril', 'Inhale through right nostril', 'Close and exhale through left'] }], culturalInfo: 'Rishikesh is known as the "Gateway to the Himalayas." The city is a vegetarian zone, and the Ganges flowing through it is considered sacred.' },
+  { name: 'Himalayas', slug: 'himalayas', description: 'The majestic mountain range that has inspired yogis, monks, and seekers for thousands of years.', region: 'Northern India', order: 2, unlockCriteria: { xpRequired: 200, sessionsRequired: 5 }, educationalContent: [{ title: 'Mountain Meditation Traditions', content: 'The Himalayas have long been associated with deep meditation and spiritual practice. Ancient yogis would retreat to mountain caves for extended periods of contemplation and self-discovery.', type: 'philosophy' }], breathingExercises: [{ name: 'Kapalabhati', description: 'Energizing skull-shining breath.', duration: 3, instructions: ['Sit comfortably with a tall spine', 'Take a deep inhale', 'Exhale sharply through the nose, pulling navel in', 'Let inhale happen naturally', 'Repeat in rapid succession', 'Start with 20 rounds'] }], culturalInfo: 'The Himalayas, meaning "abode of snow," are home to some of the oldest yoga and meditation traditions in the world.' },
+  { name: 'Mysore', slug: 'mysore', description: 'The birthplace of Ashtanga Yoga, known for its disciplined, dynamic approach to practice.', region: 'Karnataka, India', order: 3, unlockCriteria: { xpRequired: 500, sessionsRequired: 15 }, educationalContent: [{ title: 'The Ashtanga Tradition', content: 'Sri K. Pattabhi Jois developed and popularized the Ashtanga Yoga system in Mysore. The "Mysore style" of self-paced practice within a group setting is now practiced worldwide.', type: 'technique' }], culturalInfo: 'Mysore is a city of palaces and rich cultural heritage. The Mysore Palace is one of the most visited monuments in India.' },
+  { name: 'Kerala', slug: 'kerala', description: 'Known as the land of Ayurveda, where yoga and traditional medicine come together for holistic wellness.', region: 'Kerala, India', order: 4, unlockCriteria: { xpRequired: 1000, sessionsRequired: 30 }, educationalContent: [{ title: 'Yoga and Ayurveda', content: 'Kerala is renowned for its Ayurvedic tradition, which views yoga as an integral part of health. The combination of yoga practice with Ayurvedic principles offers a comprehensive approach to well-being.', type: 'philosophy' }], culturalInfo: 'Kerala, known as "God\'s Own Country," is famous for its backwaters, spice gardens, and the ancient martial art Kalaripayattu.' },
+  { name: 'Tamil Nadu', slug: 'tamil-nadu', description: 'Home to ancient temple traditions and the philosophical roots of yoga.', region: 'Tamil Nadu, India', order: 5, unlockCriteria: { xpRequired: 2000, sessionsRequired: 50 }, educationalContent: [{ title: 'The Yoga Sutras Connection', content: 'The great sage Patanjali, who compiled the Yoga Sutras — the foundational text of yoga philosophy — is traditionally associated with this region. The text outlines the eight limbs of yoga practice.', type: 'philosophy' }], culturalInfo: 'Tamil Nadu is home to magnificent Dravidian temples and has one of the oldest continuous cultural traditions in the world.' },
+];
+
+const badges = [
+  { name: 'First Step', description: 'Complete your first yoga session', icon: 'footprints', category: 'achievement' },
+  { name: 'Consistent', description: 'Maintain a 7-day streak', icon: 'flame', category: 'consistency' },
+  { name: 'Dedicated', description: 'Maintain a 30-day streak', icon: 'award', category: 'consistency' },
+  { name: 'Explorer', description: 'Unlock your first journey location', icon: 'map', category: 'journey' },
+  { name: 'Challenger', description: 'Complete your first challenge', icon: 'trophy', category: 'challenge' },
+  { name: 'Centurion', description: 'Reach 100 total XP', icon: 'star', category: 'achievement' },
+  { name: 'Breathing Master', description: 'Complete 10 breathing sessions', icon: 'wind', category: 'achievement' },
+  { name: 'Balance Artist', description: 'Hold Tree Pose with 90% accuracy', icon: 'target', category: 'achievement' },
+];
+
+/** Poses that are practised on each side (the session planner doubles their time). */
+const BILATERAL_POSES = new Set([
+  'Tree Pose', 'Warrior I', 'Warrior II', 'Warrior III', 'Triangle Pose', 'Half Moon Pose',
+  'Extended Side Angle', 'Low Lunge', 'Pigeon Pose', 'Seated Spinal Twist',
+]);
+
+const slugify = (name) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
 /**
- * Poses are matched by IDENTITY, not just by name: a catalogue pose is only inserted when no
- * entry with the same canonical key exists. (Matching by exact name alone is how "Happy Baby Pose"
- * ended up next to "Happy Baby Pose (60 seconds)".) Existing entries are never overwritten, so admin
- * edits and the ids that user history points at survive; only the new `bilateral` flag is backfilled.
+ * Insert any reference data that is missing. NEVER deletes and never overwrites
+ * existing documents (so admin edits and the ObjectIds that user history points
+ * at survive a re-seed). The only field that is backfilled on existing poses is
+ * `bilateral`.
  */
-async function seedPoses() {
-  const existing = await YogaPose.find().select('name bilateral').lean();
-  const have = new Set(existing.map((p) => canonicalKey(p)));
-  const missing = poses.filter((p) => !have.has(canonicalKey(p)));
-  if (missing.length) {
-    await YogaPose.bulkWrite(
-      missing.map((p) => ({
+export async function seedReferenceData() {
+  const upsertAll = (Model, docs, key, extra = () => ({})) =>
+    Model.bulkWrite(
+      docs.map((doc) => ({
         updateOne: {
-          filter: { name: p.name },
-          update: { $setOnInsert: { ...p, slug: slugify(p.name), bilateral: BILATERAL_POSES.has(p.name) } },
+          filter: { [key]: doc[key] },
+          update: { $setOnInsert: { ...doc, ...extra(doc) } },
           upsert: true,
         },
       }))
     );
-  }
+
+  await upsertAll(YogaPose, poses, 'name', (p) => ({ slug: slugify(p.name), bilateral: BILATERAL_POSES.has(p.name) }));
+  // Backfill the new flag on poses that already existed.
   await YogaPose.bulkWrite(
     poses.map((p) => ({
       updateOne: { filter: { name: p.name, bilateral: { $exists: false } }, update: { $set: { bilateral: BILATERAL_POSES.has(p.name) } } },
     }))
   );
-  return missing.length;
-}
-
-/**
- * Bring the shipped journey destinations (name, region, description, cultural/educational content,
- * unlock criteria, order) back in line with the catalogue ONCE per content version. Older databases
- * keep whatever an earlier seed wrote, because inserts never update; this is what restores the
- * original descriptions and criteria. Edits made after the sync are respected.
- */
-export async function syncJourneyLocations() {
-  let updated = 0;
-  for (const loc of journeyLocations) {
-    const existing = await JourneyLocation.findOne({ $or: [{ slug: loc.slug }, { name: loc.name }] }).select('contentVersion').lean();
-    if (!existing) {
-      await JourneyLocation.create({ ...loc, isActive: true, contentVersion: JOURNEY_CONTENT_VERSION });
-      updated++;
-    } else if ((existing.contentVersion || 0) < JOURNEY_CONTENT_VERSION) {
-      await JourneyLocation.updateOne({ _id: existing._id }, { $set: { ...loc, isActive: true, contentVersion: JOURNEY_CONTENT_VERSION } });
-      updated++;
-    }
-  }
-  if (updated) console.log(`🗺  Journey destinations brought up to date (${updated}).`);
-  return updated;
-}
-
-/** Insert any reference data that is missing. Never deletes and never overwrites existing documents. */
-export async function seedReferenceData({ dedupe = true } = {}) {
-  await seedPoses();
   await upsertAll(Challenge, challenges, 'title');
+  await upsertAll(JourneyLocation, journeyLocations, 'slug');
   await upsertAll(Badge, badges, 'name');
-  await syncJourneyLocations();
-  const cleanup = dedupe
-    ? await cleanupDuplicatePoses(mongoPoseStore, { officialNames: OFFICIAL_POSE_NAMES, log: console.log })
-    : null;
 
   const [p, c, j, b] = await Promise.all([
-    YogaPose.countDocuments({ isActive: true }), Challenge.countDocuments(), JourneyLocation.countDocuments(), Badge.countDocuments(),
+    YogaPose.countDocuments(), Challenge.countDocuments(), JourneyLocation.countDocuments(), Badge.countDocuments(),
   ]);
-  return { poses: p, challenges: c, journeyLocations: j, badges: b, duplicatePosesHidden: cleanup?.removed || 0 };
+  return { poses: p, challenges: c, journeyLocations: j, badges: b };
 }
 
 /** Called on server start: seeds only when the pose library is completely empty. */
@@ -99,7 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await connectDB();
       console.log('🌱 Seeding reference data (idempotent — nothing is deleted)…');
       const counts = await seedReferenceData();
-      console.log(`🎉 Done. ${JSON.stringify(counts)}`);
+      console.log(`🎉 Done. Collection sizes: ${JSON.stringify(counts)}`);
       await disconnectDB();
       process.exit(0);
     } catch (error) {

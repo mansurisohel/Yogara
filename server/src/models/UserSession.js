@@ -70,6 +70,9 @@ const userSessionSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // false = finished too early to earn XP / count toward level unlocks.
+    // Left undefined on sessions saved before this rule, which count as qualifying.
+    counted: { type: Boolean },
   },
   {
     timestamps: true,

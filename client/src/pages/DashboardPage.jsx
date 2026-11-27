@@ -2,30 +2,18 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Play,
-  Flame,
-  Calendar,
-  MessageCircle,
-  ChevronRight,
-  Clock,
-  Sparkles,
-  TrendingUp,
-  BarChart3,
-  Map,
-  Trophy,
-  AlertCircle,
-  Award,
-  Target,
-  Lock,
+  Play, Flame, Calendar, MessageCircle, ChevronRight, Clock,
+  Sparkles, TrendingUp, BarChart3, Map, Trophy, AlertCircle,
+  Award, Target, Lock, Sun, Footprints, Wind,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { useProgression, usableLevel } from '../hooks/useProgression';
-import LevelLadder from '../components/levels/LevelLadder';
 import api, { errorMessage } from '../services/api';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Spinner from '../components/ui/Spinner';
 import ErrorState from '../components/ui/ErrorState';
+import PracticeLevelsCard, { levelLabel, requirementText } from '../components/progression/PracticeLevelsCard';
+import { useProgression, clampLevel } from '../hooks/useProgression';
 
 const SLIDERS = [
   { key: 'mood', label: 'Mood', min: 'Low', max: 'Great' },
@@ -209,44 +197,49 @@ function JourneyProgressCard() {
   );
 }
 
-/** Achievements preview */
-function AchievementsCard({ progress }) {
-  const badges = [
-    { id: 'first_session', icon: Award, label: 'First Practice', unlocked: (progress?.totalSessions || 0) >= 1 },
-    { id: 'streak_7', icon: Flame, label: '7 Day Streak', unlocked: (progress?.streak || 0) >= 7 },
-    { id: 'xp_100', icon: Sparkles, label: '100 XP', unlocked: (progress?.xp || 0) >= 100 },
-    { id: 'mindful_week', icon: Target, label: 'Mindful Week', unlocked: (progress?.totalSessions || 0) >= 7 },
-  ];
+/** Achievements preview — the real badges from the server (same data as the Journey page). */
+const BADGE_ICONS = { footprints: Footprints, flame: Flame, award: Award, map: Map, trophy: Trophy, star: Sparkles, wind: Wind, target: Target };
+
+function AchievementsCard() {
+  const [badges, setBadges] = useState(null);
+
+  useEffect(() => {
+    api.get('/api/journey/overview')
+      .then(({ data }) => setBadges(Array.isArray(data.data?.badges) ? data.data.badges : []))
+      .catch(() => setBadges([]));
+  }, []);
+
+  if (!badges || badges.length === 0) return null;
+
+  // Earned badges first, then the next ones to aim for; show four.
+  const shown = [...badges].sort((a, b) => Number(b.earned) - Number(a.earned)).slice(0, 4);
+  const earnedCount = badges.filter((b) => b.earned).length;
 
   return (
     <Card padding="md">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-body">Achievements</h2>
-        <span className="text-xs text-subtle">
-          {badges.filter(b => b.unlocked).length} / {badges.length}
-        </span>
+        <span className="text-xs text-subtle">{earnedCount} / {badges.length}</span>
       </div>
       <div className="grid grid-cols-4 gap-2">
-        {badges.map(({ id, icon: Icon, label, unlocked }) => (
-          <div key={id} className="flex flex-col items-center gap-1.5 text-center">
-            <span className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-              unlocked
-                ? 'bg-accent-100 text-accent-700 dark:bg-accent-500/15 dark:text-accent-300'
-                : 'bg-surface-100 text-surface-400 dark:bg-dark-800 dark:text-dark-500'
-            }`}>
-              {unlocked ? (
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <Lock className="h-4 w-4" aria-hidden="true" />
-              )}
-            </span>
-            <span className={`text-[0.6rem] font-medium leading-tight ${
-              unlocked ? 'text-body' : 'text-subtle'
-            }`}>
-              {label}
-            </span>
-          </div>
-        ))}
+        {shown.map(({ _id, icon, name, description, earned }) => {
+          const Icon = BADGE_ICONS[icon] || Award;
+          return (
+            <div key={_id} className="flex flex-col items-center gap-1.5 text-center" title={description}>
+              <span className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                earned
+                  ? 'bg-accent-100 text-accent-700 dark:bg-accent-500/15 dark:text-accent-300'
+                  : 'bg-surface-100 text-surface-400 dark:bg-dark-800 dark:text-dark-500'
+              }`}>
+                {earned ? <Icon className="h-5 w-5" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
+              </span>
+              <span className={`text-[0.6rem] font-medium leading-tight ${earned ? 'text-body' : 'text-subtle'}`}>
+                {name}
+                <span className="sr-only">{earned ? ' (earned)' : ' (locked)'}</span>
+              </span>
+            </div>
+          );
+        })}
       </div>
     </Card>
   );
@@ -259,23 +252,23 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [generating, setGenerating] = useState(false);
-  const { progression } = useProgression();
   const [form, setForm] = useState({
     mood: 5, stress: 5, energy: 5, focus: 5,
     goal: user?.goals?.[0] || 'general_wellness',
     time: user?.preferredDuration || 15,
     environment: user?.environment || 'home',
-    difficulty: user?.experience || 'beginner',
+    difficulty: 'beginner', // raised to the saved preference once the server confirms it is unlocked
     intensity: user?.preferences?.intensity || 'moderate',
   });
 
-  // Never leave a locked level selected: once the server tells us what is unlocked,
-  // fall back to the highest level the user can actually use.
+  const { progression, refresh: refreshProgression } = useProgression();
+
+  // The saved preference can be higher than what's unlocked: never preselect a locked level.
   useEffect(() => {
-    if (!progression?.tiers) return;
+    if (!progression) return;
     setForm((f) => {
-      const usable = usableLevel(progression, f.difficulty);
-      return usable === f.difficulty ? f : { ...f, difficulty: usable };
+      const safe = clampLevel(progression, f.difficulty);
+      return safe === f.difficulty ? f : { ...f, difficulty: safe };
     });
   }, [progression]);
 
@@ -289,6 +282,11 @@ export default function DashboardPage() {
       setLoading(false);
     }
   }, []);
+
+  // Start from the saved level preference; the effect above caps it at what's unlocked.
+  useEffect(() => {
+    if (user?.experience) setForm((f) => (f.difficulty === 'beginner' ? { ...f, difficulty: user.experience } : f));
+  }, [user?.experience]);
 
   useEffect(() => {
     if (user && !user.assessmentCompleted) {
@@ -311,6 +309,11 @@ export default function DashboardPage() {
         },
       });
     } catch (err) {
+      if (err?.response?.data?.code === 'LEVEL_LOCKED') {
+        // The server says this level isn't unlocked (stale page / edited request): re-sync and fall back.
+        await refreshProgression();
+        setForm((f) => ({ ...f, difficulty: 'beginner' }));
+      }
       setError(errorMessage(err, 'We could not build a session just now. Please try again.'));
       setGenerating(false);
     }
@@ -330,10 +333,8 @@ export default function DashboardPage() {
     { icon: Flame, label: 'Day streak', value: progress?.streak ?? 0, tone: 'text-accent-600 dark:text-accent-300 bg-accent-100 dark:bg-accent-500/15' },
     { icon: Calendar, label: 'Sessions', value: progress?.totalSessions ?? 0, tone: 'text-primary-700 dark:text-primary-300 bg-primary-100 dark:bg-primary-500/15' },
     { icon: Clock, label: 'Minutes', value: progress?.totalMinutes ?? 0, tone: 'text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-500/15' },
-    { icon: TrendingUp, label: 'Rank', value: progress?.level ?? 1, tone: 'text-violet-700 dark:text-violet-300 bg-violet-100 dark:bg-violet-500/15' },
+    { icon: TrendingUp, label: 'XP level', value: progress?.level ?? 1, tone: 'text-violet-700 dark:text-violet-300 bg-violet-100 dark:bg-violet-500/15' },
   ];
-
-  const nextLocked = (progression?.tiers || []).find((t) => t.nextUp) || null;
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -451,21 +452,27 @@ export default function DashboardPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="difficulty" className="mb-1.5 block text-sm font-medium text-body">Level</label>
+                <label htmlFor="difficulty" className="mb-1.5 block text-sm font-medium text-body">Practice level</label>
                 <select
                   id="difficulty"
                   value={form.difficulty}
                   onChange={(e) => setForm((f) => ({ ...f, difficulty: e.target.value }))}
                   className={selectClass}
                   style={chevronBg}
-                  aria-describedby="level-hint"
+                  aria-describedby="difficulty-hint"
                 >
-                  {(progression?.tiers || [{ key: 'beginner', name: 'Beginner', level: 1, unlocked: true }]).map((t) => (
-                    <option key={t.key} value={t.key} disabled={!t.unlocked}>
-                      {t.unlocked ? t.name : `${t.name} (locked)`}
-                    </option>
+                  {(progression?.tiers || [
+                    { level: 1, key: 'beginner', label: 'Beginner', unlocked: true },
+                    { level: 2, key: 'intermediate', label: 'Intermediate', unlocked: false },
+                    { level: 3, key: 'advanced', label: 'Advanced', unlocked: false },
+                  ]).map((t) => (
+                    <option key={t.key} value={t.key} disabled={!t.unlocked}>{levelLabel(t, true)}</option>
                   ))}
                 </select>
+                <p id="difficulty-hint" className="mt-1.5 flex items-start gap-1 text-xs text-subtle">
+                  {progression?.next && <Lock className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />}
+                  <span>{progression?.next ? requirementText(progression.next) : 'Every level is unlocked.'}</span>
+                </p>
               </div>
               <div>
                 <label htmlFor="intensity" className="mb-1.5 block text-sm font-medium text-body">Intensity</label>
@@ -481,12 +488,6 @@ export default function DashboardPage() {
                   <option value="intense">Intense</option>
                 </select>
               </div>
-              {nextLocked && (
-                <p id="level-hint" className="col-span-2 flex items-start gap-1.5 text-xs leading-relaxed text-muted">
-                  <Lock className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{nextLocked.name} unlocks after {nextLocked.remaining.sessions} more {nextLocked.remaining.sessions === 1 ? 'session' : 'sessions'}{nextLocked.remaining.xp > 0 ? ` and ${nextLocked.remaining.xp.toLocaleString()} XP` : ''}.</span>
-                </p>
-              )}
             </div>
 
             <div>
@@ -516,6 +517,9 @@ export default function DashboardPage() {
         </div>
       </Card>
 
+      {/* Practice levels */}
+      <PracticeLevelsCard progression={progression} />
+
       {/* Streak + Weekly Activity row */}
       <div className="grid gap-3 sm:grid-cols-2">
         <StreakCard progress={progress} />
@@ -525,19 +529,8 @@ export default function DashboardPage() {
       {/* Journey + Achievements row */}
       <div className="grid gap-3 sm:grid-cols-2">
         <JourneyProgressCard />
-        <AchievementsCard progress={progress} />
+        <AchievementsCard />
       </div>
-
-      {/* Practice levels */}
-      {progression?.tiers && (
-        <Card padding="md">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-body">Your practice levels</h2>
-            <Link to="/journey" className="text-xs font-semibold text-primary-700 hover:underline dark:text-primary-300">See your journey</Link>
-          </div>
-          <LevelLadder progression={progression} />
-        </Card>
-      )}
 
       {/* Quick links */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -154,7 +154,7 @@ export function Badges({ badges }) {
 /* ------------------------------- Level roadmap ------------------------------ */
 export function LevelRoadmap({ levels, current }) {
   return (
-    <Panel title="Rank roadmap" subtitle={`Rank ${current} of ${levels.length}`}>
+    <Panel title="Level roadmap" subtitle={`Level ${current} of ${levels.length}`}>
       <ol className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {levels.map((l) => {
           const here = l.level === current;

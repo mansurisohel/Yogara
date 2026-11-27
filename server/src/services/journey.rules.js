@@ -28,18 +28,6 @@ export function levelInfo(xp = 0) {
   };
 }
 
-/**
- * XP and sessions that COUNT toward the journey: everything earned since the last "Restart journey".
- * @param {{ xp:number, sessions:number }} totals  lifetime totals
- * @param {{ xp?:number, sessions?:number }} [baseline]
- */
-export function journeyStatsFrom(totals, baseline = {}) {
-  return {
-    xp: Math.max(0, (totals.xp || 0) - (baseline?.xp || 0)),
-    sessions: Math.max(0, (totals.sessions || 0) - (baseline?.sessions || 0)),
-  };
-}
-
 const meets = (loc, stats) =>
   stats.xp >= (loc.unlockCriteria?.xpRequired || 0) && stats.sessions >= (loc.unlockCriteria?.sessionsRequired || 0);
 

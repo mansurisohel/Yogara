@@ -13,10 +13,6 @@ export const COLLECTIONS = [
   { id: 'mindful', label: 'Mindfulness', hint: 'Breath and stillness', categories: ['meditation', 'breathing', 'seated'] },
 ];
 
-/** A pose counts as saved if its id, or the id of a duplicate that was merged into it, was saved. */
-export const isSaved = (p, savedIds = []) =>
-  savedIds.includes(String(p._id)) || (p.mergedIds || []).some((id) => savedIds.includes(String(id)));
-
 const searchText = (p) =>
   [p.name, p.sanskritName, p.description, ...(p.categories || []), ...(p.targetAreas || [])]
     .filter(Boolean)
@@ -40,7 +36,7 @@ export function filterPoses(poses, { query = '', level = '', cats = [], area = '
     if (level && p.difficulty !== level) return false;
     if (cats.length && !cats.some((c) => p.categories?.includes(c))) return false;
     if (area && !p.targetAreas?.includes(area)) return false;
-    if (savedOnly && !isSaved(p, savedIds)) return false;
+    if (savedOnly && !savedIds.includes(String(p._id))) return false;
     if (words.length) {
       const hay = searchText(p);
       if (!words.every((w) => hay.includes(w))) return false;

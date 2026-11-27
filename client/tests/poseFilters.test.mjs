@@ -37,14 +37,3 @@ test('saved filter and sorting', () => {
   const byDiff = filterPoses(poses, { sort: 'difficulty' }).map((p) => rank[p.difficulty]);
   assert.deepEqual(byDiff, [...byDiff].sort((a, b) => a - b));
 });
-
-import { isSaved } from '../src/utils/poseFilters.js';
-
-test('a pose saved BEFORE its duplicate was merged away is still shown as saved', () => {
-  const keeper = { ...poses[0], mergedIds: ['old-dup-id'] };
-  assert.equal(isSaved(keeper, ['old-dup-id']), true);
-  assert.equal(isSaved(keeper, [String(keeper._id)]), true);
-  assert.equal(isSaved(keeper, ['something-else']), false);
-  assert.equal(isSaved({ _id: 'p' }, []), false);
-  assert.deepEqual(filterPoses([keeper, poses[1]], { savedOnly: true, savedIds: ['old-dup-id'] }).map((p) => p._id), [keeper._id]);
-});

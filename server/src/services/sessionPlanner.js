@@ -48,38 +48,16 @@ const LEVEL_POSE_PREFERENCE = {
   advanced: { beginner: 0.75, intermediate: 1.25, advanced: 1.8 },
 };
 
-/**
- * Fractions of the total, by session length: [warmup, main, cooldown].
- * Short sessions give the warm-up and cooldown more room because they have only a few, longer steps.
- */
+/** Fractions of the total, by session length. [warmup, main, cooldown] */
 const PHASE_SPLIT = [
-  [20, [0.2, 0.5, 0.3]],
-  [30, [0.17, 0.55, 0.28]],
-  [45, [0.14, 0.6, 0.26]],
-  [Infinity, [0.12, 0.62, 0.26]],
+  [5, [0.2, 0.5, 0.3]],
+  [10, [0.18, 0.52, 0.3]],
+  [15, [0.17, 0.56, 0.27]],
+  [20, [0.15, 0.6, 0.25]],
+  [30, [0.13, 0.64, 0.23]],
+  [45, [0.11, 0.68, 0.21]],
+  [Infinity, [0.1, 0.7, 0.2]],
 ];
-
-/**
- * How many timed steps (rows in the session) each length gets, per phase.
- *   - Up to 20 minutes: 6-8 steps in total. Fewer, properly held poses beat a rushed parade of them.
- *   - Longer sessions grow gradually so no single hold turns into an endurance test.
- * A pose practised on both sides is two steps (right, then left). The breathing resets only appear
- * in 45+ minute sessions and count as steps too.
- */
-const STRUCTURE = [
-  [5, { warmup: 1, main: 3, cooldown: 2, rests: 0 }], //  6 steps
-  [10, { warmup: 2, main: 4, cooldown: 2, rests: 0 }], //  8
-  [15, { warmup: 2, main: 4, cooldown: 2, rests: 0 }], //  8
-  [20, { warmup: 2, main: 4, cooldown: 2, rests: 0 }], //  8
-  [30, { warmup: 3, main: 8, cooldown: 3, rests: 0 }], // 14
-  [45, { warmup: 3, main: 12, cooldown: 3, rests: 2 }], // 20
-  [Infinity, { warmup: 4, main: 16, cooldown: 4, rests: 2 }], // 26
-];
-
-export function structureFor(minutes) {
-  const row = STRUCTURE.find(([limit]) => minutes <= limit)[1];
-  return { ...row, total: row.warmup + row.main + row.cooldown + row.rests };
-}
 
 /* ------------------------------------------------------------------------ *
  * Pose helpers
@@ -178,13 +156,6 @@ export function scorePose(pose, ctx) {
     if (goal.areas?.some((a) => (pose.targetAreas || []).includes(a))) s *= 1.3;
   }
 
-  // Long average holds (about 90 s+) suit slow, floor-based poses; hold a standing pose that long
-  // and it stops being practice. Prefer poses that are naturally held for a couple of minutes.
-  if (ctx.avgHold >= 90) {
-    if (has(pose, 'forward_bend', 'hip_opener', 'supine', 'seated', 'restorative', 'twist')) s *= 1.8;
-    if (has(pose, 'standing', 'balance', 'arm_balance', 'inversion')) s *= 0.5;
-  }
-
   const typeBoost = SESSION_TYPE_BOOST[ctx.sessionType];
   if (typeBoost && has(pose, ...typeBoost.categories)) s *= typeBoost.weight;
 
@@ -212,11 +183,14 @@ export function scorePose(pose, ctx) {
  * ------------------------------------------------------------------------ */
 
 /**
- * Average time per step for this session length: the total divided by its step count
- * (see STRUCTURE). It is the anchor the individual holds are scaled around.
+ * The hold a typical active pose receives, in seconds. Longer sessions and more
+ * experienced / more intense practices hold a little longer, but the value is a
+ * single number per session: every pose is then a small, explainable multiple of it.
  */
-export function targetHold(minutes) {
-  return clamp(round5((minutes * 60) / structureFor(minutes).total), 30, 300);
+export function targetHold(minutes, level, intensity) {
+  const lengthFactor = 0.9 + (0.3 * Math.min(minutes, 60)) / 60; // 0.9 @0min .. 1.2 @60min
+  const raw = (BASE_HOLD[level] ?? 40) * lengthFactor * (INTENSITY_HOLD[intensity] ?? 1);
+  return clamp(round5(raw), 30, 90);
 }
 
 const isGentleKind = (p) => has(p, 'restorative', 'meditation', 'breathing');
@@ -255,14 +229,8 @@ function importanceFactor(percentile) {
 }
 
 /** Longest a pose may be held, as a multiple of the target hold. */
-/** Longest sensible hold for this KIND of pose, in seconds (standing/balance poses tire; floor poses don't). */
-function maxHoldFor(p) {
-  if (isGentleKind(p)) return 240; // restorative, meditation, breathing
-  if (has(p, 'balance', 'arm_balance')) return 90;
-  if (has(p, 'standing', 'inversion', 'backbend')) return 120;
-  return 180; // forward bends, hip openers, twists, seated and lying-down poses
-}
-const minHoldFor = (H) => Math.max(MIN_HOLD, round5(H * 0.55));
+const maxHoldFor = (p, H) => round5(H * (isGentleKind(p) ? 2 : 1.65));
+const minHoldFor = (H) => Math.max(MIN_HOLD, round5(H * 0.7));
 
 /**
  * Give every item a duration so that sum(duration * sides) === budget exactly.
@@ -313,20 +281,17 @@ export function phaseBudgets(minutes, { intensity, calm }) {
   const total = minutes * 60;
   const [w0, , c0] = PHASE_SPLIT.find(([limit]) => minutes <= limit)[1];
   let w = w0, c = c0;
-  // Short sessions have only 2-4 steps per phase, so a big shift would stretch those few steps;
-  // the same adjustments apply in full only once there is room for them.
-  const k = minutes <= 20 ? 0.35 : 1;
-  if (intensity === 'gentle') { w += 0.02 * k; c += 0.03 * k; }
-  if (intensity === 'intense') { w += 0.01 * k; c -= 0.02 * k; }
-  if (calm) { w += 0.02 * k; c += 0.05 * k; }
+  if (intensity === 'gentle') { w += 0.02; c += 0.03; }
+  if (intensity === 'intense') { w += 0.01; c -= 0.02; }
+  if (calm) { w += 0.02; c += 0.05; }
   // Multiples of 10 so the main block can always be split into equal left/right halves.
   const warmup = Math.max(60, round10(total * w));
   const cooldown = Math.max(90, round10(total * c));
   return { warmup, main: total - warmup - cooldown, cooldown, total };
 }
 
-/** Length of the closing relaxation: ~15% of the session, never absurdly short or long. */
-export const relaxationLength = (minutes) => clamp(round5(minutes * 9), 30, 360);
+/** Length of the closing relaxation: ~10% of the session, never absurdly short or long. */
+export const relaxationLength = (minutes) => clamp(round5(minutes * 6), 30, 300);
 
 /* ------------------------------------------------------------------------ *
  * Cues
@@ -409,9 +374,7 @@ export function planSession(input) {
   const ctx = { ...input, level, intensity, minutes };
   const sessionType = determineSessionType(ctx);
   ctx.sessionType = sessionType;
-  const rows = structureFor(minutes);
-  const H = targetHold(minutes);
-  ctx.avgHold = H;
+  const H = targetHold(minutes, level, intensity);
   const minH = minHoldFor(H);
 
   const calm =
@@ -458,21 +421,11 @@ export function planSession(input) {
   const breathing = pool.find(isBreathing) || input.poses.find(isBreathing);
   const savasana = pool.find(isSavasana);
   const meditation = pool.find(isMeditation);
-  const finalPose = savasana || meditation || breathing || pool[pool.length - 1];
-
-  // Wind-down candidates, and the few the cooldown needs: set them aside so the main practice
-  // can't use them up (that is how the same pose ended up in both main and cooldown).
-  const isCoolCandidate = (p) =>
-    idOf(p) !== idOf(finalPose) && !isBreathing(p) && !isMeditation(p) && !isBilateral(p) &&
-    has(p, 'restorative', 'supine', 'forward_bend', 'seated') && !has(p, 'standing', 'arm_balance', 'balance');
-  const reservedCool = new Set(
-    pickOrdered(pool.filter(isCoolCandidate), COOLDOWN_ORDER, Math.max(1, rows.cooldown - 1), scoreOf).map(idOf)
-  );
 
   /* ---------------- Warm-up: centring breath + gentle mobilisers ---------------- */
   {
     let W = budgets.warmup;
-    const count = rows.warmup; // the opening breath counts as one of them
+    const count = clamp(Math.round(W / (H * 0.95)), 2, 6);
     const warmCandidates = (strict) =>
       pool.filter(
         (p) => !isBreathing(p) && !isRestorative(p) && !isMeditation(p) && !isBilateral(p) && p.difficulty === 'beginner' &&
@@ -482,11 +435,12 @@ export function planSession(input) {
     const poses = pickOrdered(strict.length >= count - 1 ? strict : warmCandidates(false), WARMUP_ORDER, breathing ? count - 1 : count, scoreOf);
 
     const items = [];
-    if (breathing) items.push({ pose: breathing, hold: H * 1.05, min: MIN_HOLD, max: 240, cue: 'Settle in. Breathe slowly through the nose and let your shoulders soften.' });
-    for (const p of poses) items.push({ pose: p, hold: H * 0.95 * difficultyFactor(p, level), min: MIN_HOLD, max: maxHoldFor(p) });
+    if (breathing) items.push({ pose: breathing, hold: H * 1.05, min: MIN_HOLD, max: round5(H * 2), cue: 'Settle in. Breathe slowly through the nose and let your shoulders soften.' });
+    for (const p of poses) items.push({ pose: p, hold: H * 0.95 * difficultyFactor(p, level), min: MIN_HOLD, max: maxHoldFor(p, H) });
     if (!items.length) items.push({ pose: pool[0], hold: H, min: MIN_HOLD, max: W });
     // Too few mobilisers for the time? Hand the surplus to the main practice instead of
     // stretching the warm-up poses far beyond a sensible hold.
+    items.forEach((i) => { i.max = Math.min(i.max, round5(H * 1.6)); });
     const warmCapacity = items.reduce((a, i) => a + i.max, 0);
     const warmBudget = Math.min(W, warmCapacity);
     budgets.main += W - warmBudget;
@@ -498,18 +452,18 @@ export function planSession(input) {
   /* ---------------- Main practice (+ breathing resets) ---------------- */
   {
     const M = budgets.main;
-    const nRest = rows.rests;
+    const nRest = minutes >= 40 ? 2 : minutes >= 15 ? 1 : 0;
     const restPose = pool.find((p) => REST_ORDER.includes(slugOf(p))) || breathing;
-    const restHold = restPose ? clamp(round10(H * 0.6), 30, 90) : 0;
+    const restHold = restPose ? clamp(round10(H * 0.9), 30, 60) : 0;
     let rests = restPose ? nRest : 0;
     if (M - rests * restHold < 3 * minH) rests = 0;
     const poseBudget = M - rests * restHold;
 
-    // Keep the warm-up poses and the few poses the cooldown needs out of the main block, so one
-    // pose is never repeated across phases. Everything else (including long-hold floor poses) is fair game.
-    const reserved = new Set(WARMUP_ORDER);
+    // Keep warm-up poses (and, for active sessions, the wind-down poses) out of the main
+    // block so the same pose isn't repeated in two phases of one session.
+    const reserved = new Set([...WARMUP_ORDER, ...(calm ? [] : COOLDOWN_ORDER)]);
     const base = pool.filter((p) => !isBreathing(p) && !isMeditation(p) && !isSavasana(p) && (calm || !isRestorative(p)));
-    const unused = base.filter((p) => !used.has(idOf(p)) && !reservedCool.has(idOf(p)));
+    const unused = base.filter((p) => !used.has(idOf(p)));
     const fresh = unused.filter((p) => !reserved.has(slugOf(p)));
     const mainPool = fresh.length >= 4 ? fresh : unused.length >= 3 ? unused : base;
     const candidates = (mainPool.length ? mainPool : pool.filter((p) => !isBreathing(p))).map((p) => ({
@@ -517,14 +471,7 @@ export function planSession(input) {
     }));
 
     // How many timed steps fit at the target hold (a two-sided pose is two steps).
-    // The step count comes from the session length (STRUCTURE), not from dividing time by a hold.
-    const targetSteps = Math.max(2, Math.min(rows.main, Math.floor(poseBudget / minH)));
-    // Capacity-aware: each step should be able to HOLD its share of the time. Standing and balance
-    // poses top out at 90-120 s, so when the share is longer than that, strongly prefer poses that
-    // can take it (a soft preference: with a small pose library we still fill every step).
-    const share = poseBudget / targetSteps;
-    const allCandidates = [...candidates];
-    candidates.forEach((c) => { if (maxHoldFor(c.pose) < share * 1.05) c.score *= 0.3; });
+    const targetSteps = Math.max(2, Math.min(Math.floor(poseBudget / minH), Math.round(poseBudget / H)));
 
     const rounds = [];
     const stageCount = {};
@@ -536,18 +483,8 @@ export function planSession(input) {
         const remaining = targetSteps - steps;
         if (remaining <= 0) break;
         const fits = [...left].filter((c) => c.sides <= remaining);
-        // One step short and only two-sided poses remain. Sessions of up to 20 minutes must stay
-        // within their step count, so reach for a one-sided pose from the wider pool instead;
-        // longer sessions may run one step over rather than leave a gap.
-        let options = fits;
-        if (!fits.length && remaining === 1) {
-          if (minutes <= 20) {
-            const taken = new Set(rounds.flat().map((c) => idOf(c.pose)));
-            options = allCandidates.filter((c) => c.sides === 1 && !taken.has(idOf(c.pose)) && !round.includes(c));
-          } else {
-            options = [...left];
-          }
-        }
+        // One step short and only two-sided poses remain: allow overshooting by one.
+        const options = fits.length ? fits : [...left].filter(() => remaining === 1);
         if (!options.length) break;
         let best = null;
         for (const c of options) {
@@ -564,9 +501,7 @@ export function planSession(input) {
     rounds.push(fillRound(candidates, false));
     if (!rounds[0].length) { rounds[0].push([...candidates].sort((a, b) => b.score - a.score)[0]); steps = rounds[0][0].sides; }
     // Library smaller than the time needs: repeat the best poses for another round (never shrink the holds).
-    // Short sessions (up to 20 min) never repeat a pose: with a small pool they simply have a step or
-    // two fewer, and the time is spread over the poses they do have.
-    while (minutes > 20 && steps < targetSteps && rounds.length < 4) {
+    while (steps < targetSteps && rounds.length < 4) {
       const best = [...rounds[0]].sort((a, b) => b.score - a.score);
       const extra = fillRound(best, true);
       if (!extra.length) break;
@@ -589,7 +524,7 @@ export function planSession(input) {
         typeFactor(c.pose) * difficultyFactor(c.pose, level) * positionFactor(i, ordered.length) * importanceFactor(percentileOf(c.pose)),
         0.7, 1.5
       );
-      return { ...c, hold: H * w, min: minH, max: maxHoldFor(c.pose), sides: c.sides };
+      return { ...c, hold: H * w, min: minH, max: maxHoldFor(c.pose, H), sides: c.sides };
     });
 
     // If the minimum holds alone exceed the budget, drop the least important poses.
@@ -628,21 +563,23 @@ export function planSession(input) {
   /* ---------------- Cooldown: wind-down stretches, then final relaxation ---------------- */
   {
     const C = budgets.cooldown;
-    const final = finalPose;
+    const final = savasana || meditation || breathing || pool[pool.length - 1];
     const F = Math.min(relaxationLength(minutes), C - minH > 0 ? C - minH : C);
-    const coolAll = pool.filter(isCoolCandidate);
+    const coolAll = pool.filter(
+      (p) => idOf(p) !== idOf(final) && !isBreathing(p) && !isMeditation(p) && !isBilateral(p) &&
+        has(p, 'restorative', 'supine', 'forward_bend', 'seated') && !has(p, 'standing', 'arm_balance', 'balance')
+    );
     const coolFresh = coolAll.filter((p) => !used.has(idOf(p)));
     const coolPool = coolFresh.length >= 2 ? coolFresh : coolAll;
 
-    // A closing meditation only in longer, calmer sessions (it is one of the cooldown steps).
-    const closer = calm && rows.cooldown >= 4 && (meditation || breathing) && idOf(meditation || breathing) !== idOf(final);
-    const closerHold = closer ? clamp(round5(H * 1.3), 30, 180) : 0;
-    const wanted = Math.max(1, rows.cooldown - 1 - (closer ? 1 : 0));
+    const closer = calm && C - F >= 4 * minH && (meditation || breathing) && idOf(meditation || breathing) !== idOf(final);
+    const closerHold = closer ? clamp(round5(H * 1.3), 30, 120) : 0;
+    const wanted = clamp(Math.round((C - F - closerHold) / (H * 1.05)), 1, 6);
     const items = [];
     for (const p of pickOrdered(coolPool, COOLDOWN_ORDER, wanted, scoreOf)) {
-      items.push({ pose: p, hold: H * typeFactor(p) * 0.95, min: minH, max: maxHoldFor(p) });
+      items.push({ pose: p, hold: H * typeFactor(p) * 0.95, min: minH, max: maxHoldFor(p, H) });
     }
-    if (closer) items.push({ pose: meditation || breathing, hold: closerHold, min: MIN_HOLD, max: 240, cue: 'Let your mind settle. Follow the breath without trying to change it.' });
+    if (closer) items.push({ pose: meditation || breathing, hold: closerHold, min: MIN_HOLD, max: round5(H * 2), cue: 'Let your mind settle. Follow the breath without trying to change it.' });
 
     // Never ask the stretches for less than their minimum or more than their maximum:
     // trim from the end if the budget is tight; the final relaxation absorbs any surplus.

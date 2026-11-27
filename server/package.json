@@ -8,11 +8,9 @@
     "dev": "node --watch server.js",
     "start": "node server.js",
     "seed": "node src/seed/seedData.js",
+    "db:indexes": "node scripts/check-indexes.js",
     "generate:secrets": "node scripts/generate-secrets.js",
-    "test": "node --import ./tests/helpers/registerFakes.mjs --test tests/*.test.js",
-    "db:repair": "node scripts/repair-indexes.js",
-    "db:dedupe": "node scripts/dedupe-poses.js",
-    "db:reset-journey": "node scripts/reset-journey.js"
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

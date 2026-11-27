@@ -5,7 +5,7 @@ import {
   Play, Pause, SkipForward, SkipBack, X, Clock, Wind,
   ChevronRight, ListChecks, Check, Sparkles,
 } from 'lucide-react';
-import api, { errorMessage, isTemporaryError } from '../services/api';
+import api, { errorMessage } from '../services/api';
 import Button from '../components/ui/Button';
 import Spinner from '../components/ui/Spinner';
 import ImageWithFallback from '../components/media/ImageWithFallback';
@@ -59,8 +59,8 @@ export default function SessionPage() {
   const [moodBefore] = useState(location.state?.moodBefore || {});
 
   const [userSessionId, setUserSessionId] = useState(null);
-  const [startError, setStartError] = useState(null); // { message, canContinue }
   const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState(null);
   const [currentPoseIndex, setCurrentPoseIndex] = useState(-1); // -1 = intro
   const [timeLeft, setTimeLeft] = useState(0);
   const [totalElapsed, setTotalElapsed] = useState(0);
@@ -203,30 +203,21 @@ export default function SessionPage() {
     });
   }, [finishing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const beginPractice = () => {
-    advancing.current = false;
-    setCurrentPoseIndex(0);
-    setTimeLeft(exercises[0]?.duration || 30);
-  };
-
-  /**
-   * Register the start with the server first: the completion step needs the record it creates.
-   * A refusal (locked level, session gone) is shown and stops the start. A temporary network
-   * problem offers a retry, or an explicit "practise without saving".
-   */
   const startSession = async () => {
+    if (starting) return;
     setStarting(true);
     setStartError(null);
     try {
       const { data } = await api.post(`/api/sessions/${id}/start`, { moodBefore });
       setUserSessionId(data.data._id);
-      beginPractice();
+      advancing.current = false;
+      setCurrentPoseIndex(0);
+      setTimeLeft(exercises[0]?.duration || 30);
     } catch (err) {
+      // Don't run a session that can never be saved: without a registered start the completion
+      // would have nothing to attach to and the user's progress would silently be lost.
       console.error('Failed to register session start:', err);
-      setStartError({
-        message: errorMessage(err, 'We could not start this session.'),
-        canContinue: isTemporaryError(err),
-      });
+      setStartError(errorMessage(err, 'We could not start this session. Please try again.'));
     } finally {
       setStarting(false);
     }
@@ -350,14 +341,9 @@ export default function SessionPage() {
 
             <div className="mt-8 space-y-3">
               {startError && (
-                <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3.5 text-sm leading-relaxed text-red-200">
-                  {startError.message}
-                  {startError.canContinue && (
-                    <button type="button" onClick={beginPractice} className="mt-2 block text-xs font-semibold text-white underline underline-offset-2">
-                      Practise without saving this session
-                    </button>
-                  )}
-                </div>
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                  {startError}
+                </p>
               )}
               <Button size="xl" fullWidth icon={Play} loading={starting} onClick={startSession}>
                 {starting ? 'Preparing' : startError ? 'Try again' : 'Begin session'}

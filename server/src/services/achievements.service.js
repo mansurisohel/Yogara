@@ -5,9 +5,8 @@ import UserChallenge from '../models/UserChallenge.js';
 import JourneyLocation from '../models/JourneyLocation.js';
 import UserJourneyProgress from '../models/UserJourneyProgress.js';
 import { notify } from './notification.service.js';
-import { computeStages, BADGE_RULES, levelInfo, journeyStatsFrom } from './journey.rules.js';
+import { computeStages, BADGE_RULES, levelInfo } from './journey.rules.js';
 import { effectiveStreak } from '../utils/dates.js';
-import { syncProgressionAfterSession } from './progression.service.js';
 
 const SESSION_MILESTONES = [1, 5, 10, 25, 50, 100, 250];
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
@@ -28,14 +27,10 @@ export async function collectStats(userId) {
     UserJourneyProgress.countDocuments({ user: userId, status: { $in: ['unlocked', 'completed'] } }),
   ]);
   const g = user.gamification || {};
-  const journey = journeyStatsFrom({ xp: g.xp || 0, sessions }, user.journeyBaseline);
   return {
     user,
     sessions,
     xp: g.xp || 0,
-    // The journey counts only what was earned since the last "Restart journey" (0 baseline by default).
-    journeyXp: journey.xp,
-    journeySessions: journey.sessions,
     minutes: g.totalMinutes || 0,
     longestStreak: g.longestStreak || 0,
     streak: effectiveStreak(g, new Date(), user.timezone),
@@ -48,13 +43,7 @@ export async function collectStats(userId) {
 /** Persist journey progress for the current stats; returns newly unlocked locations. */
 export async function syncJourney(userId, stats) {
   const locations = await JourneyLocation.find({ isActive: true }).sort({ order: 1 }).lean();
-  const stages = computeStages(locations, { xp: stats.journeyXp, sessions: stats.journeySessions });
-
-  // A stage that is locked must not have a stored "unlocked/completed" row (left over from an older
-  // version, a restart, or changed criteria): the stored state always agrees with the derived one.
-  const lockedIds = stages.filter((s) => s.status === 'locked').map((s) => s._id);
-  if (lockedIds.length) await UserJourneyProgress.deleteMany({ user: userId, location: { $in: lockedIds } });
-
+  const stages = computeStages(locations, { xp: stats.xp, sessions: stats.sessions });
   const existing = await UserJourneyProgress.find({ user: userId }).lean();
   const byLoc = new Map(existing.map((p) => [String(p.location), p]));
   const newlyUnlocked = [];
@@ -75,18 +64,6 @@ export async function syncJourney(userId, stats) {
     }
   }
   return { stages, newlyUnlocked };
-}
-
-/**
- * "Restart journey": the road begins again at Rishikesh. XP, sessions, rank, badges and history
- * are untouched; only the journey's starting point moves to where the user is now, so each
- * destination has to be earned again, in order.
- */
-export async function resetJourney(userId) {
-  const stats = await collectStats(userId);
-  await User.updateOne({ _id: userId }, { $set: { journeyBaseline: { xp: stats.xp, sessions: stats.sessions, resetAt: new Date() } } });
-  await UserJourneyProgress.deleteMany({ user: userId });
-  return { xp: stats.xp, sessions: stats.sessions };
 }
 
 async function awardBadges(userId, stats) {
@@ -119,7 +96,7 @@ export async function processSessionCompleted(userId, { previousLevel = 1, previ
     const lvl = levelInfo(stats.xp);
     if (lvl.level > previousLevel) {
       await notify(userId, {
-        key: `level:${lvl.level}`, type: 'level_up', title: `You reached Rank ${lvl.level}: ${lvl.name}`,
+        key: `level:${lvl.level}`, type: 'level_up', title: `You reached Level ${lvl.level}: ${lvl.name}`,
         body: lvl.nextLevel ? `${lvl.toNext} XP to ${lvl.nextLevel.name}.` : 'You have reached the highest level.',
         actionLabel: 'See your journey', actionUrl: '/journey',
       });
@@ -160,10 +137,9 @@ export async function processSessionCompleted(userId, { previousLevel = 1, previ
         actionLabel: 'View badges', actionUrl: '/journey',
       });
     }
-    const levelsUnlocked = await syncProgressionAfterSession(userId);
-    return { earned: earned.map((b) => b.name), unlocked: newlyUnlocked.map((l) => l.name), levelsUnlocked };
+    return { earned: earned.map((b) => b.name), unlocked: newlyUnlocked.map((l) => l.name) };
   } catch (err) {
     console.error('processSessionCompleted failed:', err);
-    return { earned: [], unlocked: [], levelsUnlocked: [] };
+    return { earned: [], unlocked: [] };
   }
 }

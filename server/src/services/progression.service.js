@@ -1,78 +1,55 @@
 import User from '../models/User.js';
 import UserSession from '../models/UserSession.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { notify } from './notification.service.js';
-import {
-  LEVEL_TIERS, evaluateTiers, resolveUnlockedLevel, tierNumber, tierKey, clampLevelKey, lockedMessage,
-} from './levelRules.js';
+import { PROGRESSION_TIERS } from '../config/constants.js';
+import { earnedLevel, resolveUnlocked, rankOf, isAllowed, clampDifficulty, buildProgression, tierByLevel } from './progression.rules.js';
 
-async function snapshot(userId) {
-  const user = await User.findById(userId).lean();
-  if (!user) throw new AppError('User not found', 404, 'USER_NOT_FOUND');
-  const sessions = await UserSession.countDocuments({ user: userId, status: 'completed' });
-  return { user, stats: { sessions, xp: user.gamification?.xp || 0 } };
+/**
+ * Sessions that count toward unlocking. Sessions saved before this rule existed
+ * have no `counted` flag and are treated as qualifying, so nobody loses progress.
+ */
+export const countQualifying = (userId) =>
+  UserSession.countDocuments({ user: userId, status: 'completed', counted: { $ne: false } });
+
+/**
+ * The user's unlocked level, persisted and monotonic.
+ *  - New accounts are created with unlockedLevel 1 (see registerUser).
+ *  - Accounts from before this feature have no stored value: they keep the level
+ *    they had saved (profile `experience`, if they finished the assessment) or
+ *    earned, whichever is higher. After that the normal rules apply.
+ */
+export async function getUnlockedLevel(user, qualifying) {
+  const q = qualifying ?? (await countQualifying(user._id));
+  const stored = user.progression?.unlockedLevel;
+  const legacy = stored === undefined || stored === null;
+  const grandfathered = legacy && (user.assessmentCompleted || q > 0) ? rankOf(user.experience) : 1;
+  const next = resolveUnlocked(Math.max(stored || 1, grandfathered), earnedLevel(q));
+
+  if (legacy || next !== stored) {
+    await User.updateOne({ _id: user._id }, { $set: { 'progression.unlockedLevel': next, 'progression.updatedAt': new Date() } });
+    if (user.progression) user.progression.unlockedLevel = next;
+    else user.progression = { unlockedLevel: next };
+  }
+  return next;
 }
 
-/** Persist a higher unlocked level. Monotonic: a lower value can never overwrite a higher one. */
-async function persistUnlocked(userId, level) {
-  await User.updateOne(
-    { _id: userId, $or: [{ 'progression.unlockedLevel': { $exists: false } }, { 'progression.unlockedLevel': { $lt: level } }] },
-    { $set: { 'progression.unlockedLevel': level } }
+export async function getProgression(user) {
+  const qualifyingSessions = await countQualifying(user._id);
+  const unlockedLevel = await getUnlockedLevel(user, qualifyingSessions);
+  return buildProgression({ qualifyingSessions, unlockedLevel });
+}
+
+/** Throws a 403 LEVEL_LOCKED error when `difficulty` is above the user's unlocked level. */
+export function assertAllowed(difficulty, unlockedLevel) {
+  if (isAllowed(difficulty, unlockedLevel)) return;
+  const tier = PROGRESSION_TIERS.find((t) => t.key === difficulty);
+  const err = new AppError(
+    `${tier?.label || 'That'} level is locked. Complete ${tier.sessionsRequired} sessions to unlock it.`,
+    403,
+    'LEVEL_LOCKED'
   );
+  err.details = { requiredLevel: tier.level, sessionsRequired: tier.sessionsRequired };
+  throw err;
 }
 
-/** Level state for a user: unlocked level, every tier with lock/progress, and the stats used. */
-export async function getProgression(userId) {
-  const { user, stats } = await snapshot(userId);
-  const unlockedLevel = resolveUnlockedLevel({ stored: user.progression?.unlockedLevel, legacyExperience: user.experience, stats });
-  if (unlockedLevel !== user.progression?.unlockedLevel) await persistUnlocked(userId, unlockedLevel);
-  return {
-    unlockedLevel,
-    unlockedKey: tierKey(unlockedLevel),
-    tiers: evaluateTiers(stats, unlockedLevel),
-    stats,
-    experience: user.experience || '',
-  };
-}
-
-/**
- * Throws 403 LEVEL_LOCKED unless `levelKey` is unlocked for this user. THE gate every
- * endpoint uses; nothing the client sends can bypass it.
- */
-export async function assertLevelAllowed(userId, levelKey) {
-  const p = await getProgression(userId);
-  if (tierNumber(levelKey) > p.unlockedLevel) {
-    throw new AppError(lockedMessage(levelKey, p.stats), 403, 'LEVEL_LOCKED');
-  }
-  return p;
-}
-
-/** The highest level the user may practise at, capped by what they asked for. */
-export async function allowedLevelKey(userId, requestedKey) {
-  const p = await getProgression(userId);
-  return clampLevelKey(requestedKey || p.experience || 'beginner', p.unlockedLevel);
-}
-
-/**
- * After a completed session: unlock any newly earned level and tell the user.
- * Returns the names of levels unlocked by this session.
- */
-export async function syncProgressionAfterSession(userId) {
-  const { user } = await snapshot(userId);
-  // What they already had: the stored level, or (older accounts) the level they practised at.
-  const had = resolveUnlockedLevel({
-    stored: user.progression?.unlockedLevel, legacyExperience: user.experience, stats: { sessions: 0, xp: 0 },
-  });
-  const p = await getProgression(userId); // persists any newly earned level
-  const newly = LEVEL_TIERS.filter((t) => t.level > had && t.level <= p.unlockedLevel);
-  for (const t of newly) {
-    await notify(userId, {
-      key: `level-unlock:${t.level}`, type: 'level_up', title: `Level ${t.level} unlocked: ${t.name}`,
-      body: `You can now build ${t.name.toLowerCase()} sessions.`, actionLabel: 'Build a session', actionUrl: '/dashboard',
-    });
-  }
-  return newly.map((t) => t.name);
-}
-
-/** New accounts always begin at Level 1. */
-export const INITIAL_UNLOCKED_LEVEL = 1;
+export { clampDifficulty, tierByLevel };

@@ -1,4 +1,5 @@
 import User from '../models/User.js';
+import UserSession from '../models/UserSession.js';
 import { XP_VALUES, LEVELS } from '../config/constants.js';
 import { dayKey, dayDiff, isValidTimeZone } from '../utils/dates.js';
 

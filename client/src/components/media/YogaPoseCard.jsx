@@ -39,11 +39,11 @@ export function DifficultyBadge({ level, className = '' }) {
 export default function YogaPoseCard({ pose, linkTo, compact = false, className = '', showBookmark = true }) {
   const { isFavorite, toggleFavorite } = useFavoritePoses();
   const id = pose?._id || pose?.slug;
-  const saved = id ? isFavorite(id, pose?.mergedIds) : false;
+  const saved = id ? isFavorite(id) : false;
 
   const handleBookmark = useCallback(() => {
-    if (id) toggleFavorite(id, pose?.mergedIds);
-  }, [id, pose?.mergedIds, toggleFavorite]);
+    if (id) toggleFavorite(id);
+  }, [id, toggleFavorite]);
 
   if (!pose) return null;
 

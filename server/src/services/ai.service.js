@@ -2,6 +2,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { env } from '../config/env.js';
 import AIConversation from '../models/AIConversation.js';
 import UserSession from '../models/UserSession.js';
+import { AppError } from '../middleware/errorHandler.js';
 
 const SYSTEM_PROMPT = `You are Yogara, an adaptive yoga companion AI assistant. You help users with yoga-related questions, pose instructions, breathing techniques, session recommendations, and general wellness guidance related to yoga practice.
 

@@ -7,11 +7,6 @@ import YogaSession from '../models/YogaSession.js';
 import Challenge from '../models/Challenge.js';
 import JourneyLocation from '../models/JourneyLocation.js';
 import UserSession from '../models/UserSession.js';
-import { z } from 'zod';
-import { validate } from '../middleware/validate.js';
-import { AppError } from '../middleware/errorHandler.js';
-import { canonicalKey } from '../services/poseIdentity.js';
-import { POSE_DIFFICULTIES, POSE_CATEGORIES, TARGET_AREAS } from '../config/constants.js';
 
 const router = Router();
 router.use(protect, authorize('admin'));
@@ -74,51 +69,16 @@ router.put('/users/:id/role', asyncHandler(async (req, res) => {
 }));
 
 // Pose management
-/** Only these fields can be written to a pose (the body used to go straight into the database). */
-const poseBody = z.object({
-  name: z.string().trim().min(1).max(80),
-  sanskritName: z.string().trim().max(80).optional(),
-  difficulty: z.enum(POSE_DIFFICULTIES),
-  description: z.string().trim().min(1).max(2000),
-  instructions: z.array(z.string().trim().min(1)).max(20).optional(),
-  breathingGuidance: z.string().trim().max(500).optional(),
-  defaultDuration: z.number().int().min(10).max(300).optional(),
-  categories: z.array(z.enum(POSE_CATEGORIES)).max(6).optional(),
-  targetAreas: z.array(z.enum(TARGET_AREAS)).max(8).optional(),
-  benefits: z.array(z.string().trim().min(1)).max(10).optional(),
-  commonMistakes: z.array(z.string().trim().min(1)).max(10).optional(),
-  contraindications: z.array(z.string().trim().min(1)).max(10).optional(),
-  imageUrl: z.string().trim().max(500).optional(),
-  videoUrl: z.string().trim().max(500).optional(),
-  bilateral: z.boolean().optional(),
-  isActive: z.boolean().optional(),
-});
-
-/**
- * Refuse a pose that is already in the library under another spelling ("Seated Cat-Cow" when
- * "Cat-Cow Stretch" exists, "Happy Baby Pose (60 seconds)" when "Happy Baby Pose" exists).
- */
-async function assertNotDuplicatePose(name, excludeId) {
-  if (!name) return;
-  const key = canonicalKey(name);
-  const others = await YogaPose.find({ isActive: true, ...(excludeId && { _id: { $ne: excludeId } }) }).select('name').lean();
-  const clash = others.find((p) => canonicalKey(p) === key);
-  if (clash) throw new AppError(`This pose is already in the library as "${clash.name}".`, 409, 'DUPLICATE_POSE');
-}
-
-router.post('/poses', validate(poseBody), asyncHandler(async (req, res) => {
-  await assertNotDuplicatePose(req.body.name);
+router.post('/poses', asyncHandler(async (req, res) => {
   const pose = await YogaPose.create(req.body);
   res.status(201).json({ success: true, data: pose });
 }));
 
-router.put('/poses/:id', validate(poseBody.partial()), asyncHandler(async (req, res) => {
-  await assertNotDuplicatePose(req.body.name, req.params.id);
+router.put('/poses/:id', asyncHandler(async (req, res) => {
   const pose = await YogaPose.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   if (!pose) return res.status(404).json({ success: false, message: 'Pose not found' });
   res.json({ success: true, data: pose });
 }));
-
 
 router.delete('/poses/:id', asyncHandler(async (req, res) => {
   await YogaPose.findByIdAndUpdate(req.params.id, { isActive: false });

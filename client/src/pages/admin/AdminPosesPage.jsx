@@ -1,7 +1,5 @@
 import { useState, useEffect } from 'react';
-import {
-  Search,
-} from 'lucide-react';
+import { Search, Plus } from 'lucide-react';
 import api from '../../services/api';
 import YogaPoseCard from '../../components/media/YogaPoseCard';
 import Spinner from '../../components/ui/Spinner';

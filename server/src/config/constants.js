@@ -88,3 +88,17 @@ export const LEVELS = [
   { level: 11, name: 'Sky', xpRequired: 7500 },
   { level: 12, name: 'Cosmos', xpRequired: 10000 },
 ];
+
+/**
+ * Practice levels. A user starts at Level 1 and unlocks the next level by
+ * completing enough QUALIFYING sessions (see MIN_COMPLETION_RATIO). The server
+ * is the only authority: the client just displays what /api/progression says.
+ */
+export const PROGRESSION_TIERS = [
+  { level: 1, key: 'beginner', label: 'Beginner', sessionsRequired: 0 },
+  { level: 2, key: 'intermediate', label: 'Intermediate', sessionsRequired: 5 },
+  { level: 3, key: 'advanced', label: 'Advanced', sessionsRequired: 15 },
+];
+
+/** A session only counts (XP, streak, unlocks) if the user spent at least this share of its planned time. */
+export const MIN_COMPLETION_RATIO = 0.5;

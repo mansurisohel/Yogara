@@ -7,7 +7,7 @@ function LevelRing({ level, percent }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   return (
-    <div className="relative h-32 w-32 shrink-0 sm:h-36 sm:w-36" role="img" aria-label={`Rank ${level.level}, ${percent}% of the way to the next rank`}>
+    <div className="relative h-32 w-32 shrink-0 sm:h-36 sm:w-36" role="img" aria-label={`Level ${level.level}, ${percent}% of the way to the next level`}>
       <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
         <circle cx="60" cy="60" r={r} fill="none" strokeWidth="9" className="stroke-white/20" />
         <circle
@@ -18,7 +18,7 @@ function LevelRing({ level, percent }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-white">
-        <span className="text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-white/75">Rank</span>
+        <span className="text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-white/75">Level</span>
         <span className="text-4xl font-bold leading-none sm:text-[2.6rem]">{level.level}</span>
       </div>
     </div>
@@ -65,7 +65,7 @@ export default function JourneyHero({ stats, journeyPercent, currentStage }) {
             {next ? ` · ${level.toNext.toLocaleString()} XP to ${next.name}` : ' · highest level reached'}
           </p>
           {next && (
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20 sm:max-w-md" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={level.percent} aria-label="Progress to next rank">
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20 sm:max-w-md" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={level.percent} aria-label="Progress to next level">
               <div className="h-full rounded-full bg-white transition-[width] duration-1000 ease-out" style={{ width: `${level.percent}%` }} />
             </div>
           )}

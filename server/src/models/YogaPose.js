@@ -76,8 +76,6 @@ const yogaPoseSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
-    // Set when this entry was merged into another because it described the same pose.
-    duplicateOf: { type: mongoose.Schema.Types.ObjectId, ref: 'YogaPose' },
   },
   {
     timestamps: true,

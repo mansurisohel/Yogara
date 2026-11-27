@@ -6,7 +6,6 @@ import {
   ArrowRight, Star, Heart, Quote, ShieldCheck, Leaf,
 } from 'lucide-react';
 import Button from '../components/ui/Button';
-import { useAuth } from '../hooks/useAuth';
 import ImageWithFallback from '../components/media/ImageWithFallback';
 import YogaBackground from '../components/ui/YogaBackground';
 import HeroSlider from '../components/home/HeroSlider';
@@ -14,6 +13,7 @@ import AppDownloadBanner from '../components/marketing/AppDownloadBanner';
 import PoseOfTheDay from '../components/home/PoseOfTheDay';
 
 import { getPoseImagePosition } from '../utils/imageMap';
+import { useDashboardLink } from '../hooks/useDashboardLink';
 
 const fadeInUp = {
   initial: { opacity: 0, y: 28 },
@@ -66,21 +66,9 @@ function SectionHeading({ eyebrow, title, subtitle, align = 'center', onInk = fa
 /* ==========================================================================
    Hero — the photography now covers the full width and height of the section.
    ========================================================================== */
-/**
- * The main call to action follows the sign-in state: signed-in visitors get a Dashboard
- * button, everyone else the sign-up button. (It used to send signed-in users to /register.)
- */
-function PrimaryCTA({ guestLabel, size }) {
-  const { isAuthenticated } = useAuth();
-  return (
-    <Button as={Link} to={isAuthenticated ? '/dashboard' : '/register'} size={size} icon={ArrowRight} iconPosition="right">
-      {isAuthenticated ? 'Go to Dashboard' : guestLabel}
-    </Button>
-  );
-}
-
 function HeroSection() {
   const navigate = useNavigate();
+  const { signedIn, goToDashboard } = useDashboardLink();
 
   return (
     <section className="relative isolate -mt-16 flex min-h-[min(100svh,46rem)] items-center overflow-hidden lg:-mt-18">
@@ -124,7 +112,15 @@ function HeroSection() {
             transition={{ duration: 0.7, delay: 0.28 }}
             className="mt-9 flex flex-col gap-3 sm:flex-row"
           >
-            <PrimaryCTA guestLabel="Start your practice" size="lg" />
+            {signedIn ? (
+              <Button size="lg" icon={ArrowRight} iconPosition="right" onClick={goToDashboard}>
+                Go to Dashboard
+              </Button>
+            ) : (
+              <Button size="lg" icon={ArrowRight} iconPosition="right" onClick={() => navigate('/register')}>
+                Start your practice
+              </Button>
+            )}
             <Button variant="glass" size="lg" onClick={() => navigate('/yoga')}>
               Explore the library
             </Button>
@@ -138,7 +134,7 @@ function HeroSection() {
           >
             {[
               { value: '30+', label: 'Guided poses' },
-              { value: '4', label: 'Session types' },
+              { value: '7', label: 'Session types' },
               { value: 'Free', label: 'To get started' },
             ].map(({ value, label }) => (
               <div key={label}>
@@ -433,6 +429,7 @@ function AppDownloadSection() {
 
 /* ========================================================================== */
 function CTASection() {
+  const { signedIn: signedInCta, goToDashboard: goToDashboardCta } = useDashboardLink();
   return (
     <section className="relative isolate overflow-hidden">
       <ImageWithFallback
@@ -456,7 +453,15 @@ function CTASection() {
           </p>
 
           <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-            <PrimaryCTA guestLabel="Start free" size="xl" />
+            {signedInCta ? (
+              <Button size="xl" icon={ArrowRight} iconPosition="right" onClick={goToDashboardCta}>
+                Go to Dashboard
+              </Button>
+            ) : (
+              <Button as={Link} to="/register" size="xl" icon={ArrowRight} iconPosition="right">
+                Start free
+              </Button>
+            )}
             <Button as={Link} to="/how-it-works" variant="glass" size="xl">
               How it works
             </Button>

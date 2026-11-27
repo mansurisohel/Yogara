@@ -1,11 +1,5 @@
 import { motion } from 'framer-motion';
-import {
-  Bell,
-  Flame,
-  Target,
-  ChevronRight,
-  Play,
-} from 'lucide-react';
+import { Bell, User, Flame, Target, ChevronRight, Play } from 'lucide-react';
 import YogaraLogo from '../brand/YogaraLogo';
 import ImageWithFallback from '../media/ImageWithFallback';
 
@@ -79,7 +73,7 @@ export default function YogaraMobilePreview({ className = '' }) {
               {[
                 { icon: Flame, value: '7', label: 'Day Streak', color: 'text-accent-300' },
                 { icon: Target, value: '4/7', label: 'Weekly', color: 'text-primary-300' },
-                { icon: null, value: 'Rk4', label: 'Rank', color: 'text-violet-300' },
+                { icon: null, value: 'Lv4', label: 'Level', color: 'text-violet-300' },
               ].map(({ icon: Icon, value, label, color }) => (
                 <div
                   key={label}

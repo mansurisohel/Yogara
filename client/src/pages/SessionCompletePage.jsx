@@ -2,18 +2,8 @@ import { useState } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  CheckCircle2,
-  Clock,
-  Target,
-  Star,
-  ArrowRight,
-  ArrowDown,
-  ArrowUp,
-  Minus,
-  BookOpen,
-  Sparkles,
-  Home,
-  TrendingUp,
+  CheckCircle2, Clock, Target, Star, ArrowRight, ArrowDown, ArrowUp,
+  Minus, BookOpen, Sparkles, Home, Flame, TrendingUp,
 } from 'lucide-react';
 import api from '../services/api';
 import { useNotifications } from '../hooks/useNotifications';
@@ -84,16 +74,9 @@ export default function SessionCompletePage() {
   const xp = result?.xp ?? 50 + completedCount * 5; // estimate only until the server answers
 
   const handleSave = async () => {
-    // No server record (practised without saving): there is nothing to complete, and posting the
-    // YogaSession id as if it were a UserSession id could never succeed. Say so instead.
-    if (!userSessionId) {
-      setSaveFailed(true);
-      setSaved(true);
-      return;
-    }
     setSaving(true);
     try {
-      const { data } = await api.post(`/api/sessions/${userSessionId}/complete`, {
+      const { data } = await api.post(`/api/sessions/${userSessionId || id}/complete`, {
         moodAfter,
         posesCompleted: posesCompleted || [],
         posesSkipped: posesSkipped || [],
@@ -103,13 +86,17 @@ export default function SessionCompletePage() {
         averageAccuracy: 0,
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      setResult({ xp: data?.data?.xpEarned, achievements: data?.achievements || { earned: [], unlocked: [] } });
+      setResult({
+        xp: data?.data?.xpEarned,
+        achievements: data?.achievements || { earned: [], unlocked: [] },
+        levelsUnlocked: data?.levelsUnlocked || [],
+        qualified: data?.qualified !== false,
+      });
       refreshNotifications(); // level-ups, badges and unlocks appear in the bell right away
 
-      await api.post('/api/mood', {
-        ...moodAfter,
-        context: 'post_session',
-        relatedSession: userSessionId,
+      // The mood log is a separate record: if it fails the session itself is still saved.
+      api.post('/api/mood', { ...moodAfter, context: 'post_session', relatedSession: userSessionId }).catch((e) => {
+        console.error('Failed to save mood log:', e);
       });
     } catch (err) {
       // The practice already happened — never trap the user behind a failed save.
@@ -184,12 +171,18 @@ export default function SessionCompletePage() {
             </p>
           )}
 
-          {(result?.achievements?.earned?.length > 0 || result?.achievements?.unlocked?.length > 0 || result?.achievements?.levelsUnlocked?.length > 0) && (
+          {result && result.qualified === false && (
+            <p role="status" className="mx-auto mt-6 max-w-xs rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              This session was too short to earn XP or count toward your next level. Practise at least half of a session to earn credit.
+            </p>
+          )}
+
+          {(result?.achievements?.earned?.length > 0 || result?.achievements?.unlocked?.length > 0 || result?.levelsUnlocked?.length > 0) && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.4 }} className="mx-auto mt-6 max-w-xs">
               <Card padding="md" className="text-left">
                 <h2 className="mb-2 text-sm font-semibold text-body">Unlocked today</h2>
                 <ul className="space-y-1.5 text-sm text-muted">
-                  {(result.achievements.levelsUnlocked || []).map((n) => <li key={n} className="flex items-center gap-2"><Sparkles className="h-4 w-4 shrink-0 text-primary-500" aria-hidden="true" /> Level unlocked: <strong className="font-semibold text-body">{n}</strong></li>)}
+                  {(result.levelsUnlocked || []).map((l) => <li key={l.key} className="flex items-center gap-2"><TrendingUp className="h-4 w-4 shrink-0 text-primary-500" aria-hidden="true" /> New level: <strong className="font-semibold text-body">Level {l.level} · {l.label}</strong></li>)}
                   {result.achievements.earned.map((n) => <li key={n} className="flex items-center gap-2"><Sparkles className="h-4 w-4 shrink-0 text-accent-500" aria-hidden="true" /> Badge: <strong className="font-semibold text-body">{n}</strong></li>)}
                   {result.achievements.unlocked.map((n) => <li key={n} className="flex items-center gap-2"><Target className="h-4 w-4 shrink-0 text-primary-500" aria-hidden="true" /> Journey stage: <strong className="font-semibold text-body">{n}</strong></li>)}
                 </ul>

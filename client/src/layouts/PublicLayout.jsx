@@ -3,8 +3,12 @@ import { Outlet, Link, NavLink, useNavigate, useLocation } from 'react-router-do
 import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X, ArrowRight, Mail, Phone, MapPin } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { useDashboardLink } from '../hooks/useDashboardLink';
 import Button from '../components/ui/Button';
 import ThemeToggle from '../components/ui/ThemeToggle';
+import NotificationBell from '../components/notifications/NotificationBell';
+import NotificationToasts from '../components/notifications/NotificationToasts';
+import UserMenu from '../components/layout/UserMenu';
 import YogaraLogo from '../components/brand/YogaraLogo';
 import NewsletterSignup from '../components/marketing/NewsletterSignup';
 import { SOCIAL_LINKS } from '../data/socialLinks';
@@ -25,8 +29,11 @@ function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { isAuthenticated } = useAuth();
+  const { signedIn, goToDashboard } = useDashboardLink();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  // The landing page is for introducing Yogara: no notifications or account menu there, just one Dashboard button.
+  const isLanding = pathname === '/';
 
   // The landing hero runs full-bleed photography underneath the header, so
   // until the user scrolls the header must render in light-on-photo colours.
@@ -120,12 +127,18 @@ function Header() {
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             <ThemeToggle onPhoto={overHero} />
+            {isAuthenticated && !isLanding && <NotificationBell onPhoto={overHero} />}
+
+            {/* Visible from small screens up (it used to be hidden below lg). */}
+            {signedIn && (
+              <Button size="sm" icon={ArrowRight} iconPosition="right" onClick={goToDashboard} className="hidden sm:inline-flex">
+                Dashboard
+              </Button>
+            )}
 
             <div className="hidden items-center gap-2 lg:flex">
-              {isAuthenticated ? (
-                <Button size="sm" icon={ArrowRight} iconPosition="right" onClick={() => go('/dashboard')}>
-                  Dashboard
-                </Button>
+              {signedIn ? (
+                isAuthenticated && !isLanding ? <UserMenu onPhoto={overHero} /> : null
               ) : (
                 <>
                   <Button
@@ -188,9 +201,9 @@ function Header() {
               ))}
 
               <div className="space-y-2 border-t border-app pt-4">
-                {isAuthenticated ? (
-                  <Button fullWidth onClick={() => go('/dashboard')}>
-                    Go to dashboard
+                {signedIn ? (
+                  <Button fullWidth onClick={() => { setOpen(false); goToDashboard(); }}>
+                    Dashboard
                   </Button>
                 ) : (
                   <>
@@ -226,8 +239,12 @@ const footerCols = [
     ],
   },
   {
-    title: 'Account',
-    links: [], // filled in by <Footer> from the sign-in state
+    title: 'Practice',
+    links: [
+      { to: '/register', label: 'Get Started Free', guestOnly: true },
+      { to: '/login', label: 'Log In', guestOnly: true },
+      { to: '/dashboard', label: 'Dashboard', memberOnly: true },
+    ],
   },
   {
     title: 'Company',
@@ -246,12 +263,7 @@ const FOOTER_CONTACT = [
 ];
 
 function Footer() {
-  const { isAuthenticated } = useAuth();
-  // Marketing footer: no app-only pages (progress, journey, challenges). Signed-in visitors
-  // get one clear way back to their dashboard; everyone else gets sign-up / log-in.
-  const accountLinks = isAuthenticated
-    ? [{ to: '/dashboard', label: 'Dashboard' }]
-    : [{ to: '/register', label: 'Get Started Free' }, { to: '/login', label: 'Log in' }];
+  const { signedIn } = useDashboardLink();
   return (
     <footer className="relative mt-auto overflow-hidden bg-dark-950 text-dark-300">
       <span
@@ -326,8 +338,8 @@ function Footer() {
             </div>
           </div>
 
-          {footerCols.map(({ title, links: staticLinks }) => {
-            const links = title === 'Account' ? accountLinks : staticLinks;
+          {footerCols.map(({ title, links: allLinks }) => {
+            const links = allLinks.filter((l) => (l.guestOnly ? !signedIn : l.memberOnly ? signedIn : true));
             return (
             <div key={title}>
               <h4 className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-accent-300">
@@ -376,6 +388,7 @@ function ScrollToTop() {
 }
 
 export default function PublicLayout() {
+  const { pathname } = useLocation();
   return (
     <div className="flex min-h-dvh flex-col surface-page">
       <ScrollToTop />
@@ -383,6 +396,7 @@ export default function PublicLayout() {
         Skip to content
       </a>
       <Header />
+      {pathname !== '/' && <NotificationToasts />}
       <main id="main" className="flex-1 pt-16 lg:pt-18">
         <Outlet />
       </main>

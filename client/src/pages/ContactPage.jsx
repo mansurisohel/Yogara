@@ -14,8 +14,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const CONTACT_INFO = [
   { icon: Mail, label: 'Email us', value: 'hello@yogara.app', href: 'mailto:hello@yogara.app' },
-  { icon: Phone, label: 'Call us', value: '+91-93164-34177', href: 'tel:+919316434177' },
-  { icon: MapPin, label: 'Studio', value: 'Ahmadabad Gujarat, India', href: null },
+  { icon: Phone, label: 'Call us', value: '+1 (555) 010-2024', href: 'tel:+15550102024' },
+  { icon: MapPin, label: 'Studio', value: 'San Francisco, CA', href: null },
   { icon: Clock, label: 'Support hours', value: 'Mon–Fri, 9am–6pm PT', href: null },
 ];
 

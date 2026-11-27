@@ -24,8 +24,6 @@ const journeyLocationSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
-    // Which version of the shipped destination content this row matches (see seed/catalog.js).
-    contentVersion: { type: Number },
     imageUrl: {
       type: String,
       default: '',

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Check, Lock } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 /** Same thresholds as the server (server/src/config/constants.js). */
 export const LEVELS = [
@@ -118,13 +118,14 @@ export function Segmented({ label, hint, options, value, onChange }) {
               aria-checked={on}
               aria-disabled={o.disabled || undefined}
               disabled={o.disabled}
-              title={o.disabled ? o.disabledReason : undefined}
+              title={o.title}
               onClick={() => !o.disabled && onChange(o.value)}
-              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/20 ${
-                o.disabled ? 'cursor-not-allowed text-subtle opacity-70' : on ? 'bg-white text-primary-800 shadow-sm dark:bg-dark-600 dark:text-primary-200' : 'text-muted hover:text-body'
+              className={`min-h-9 rounded-lg px-2 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/20 ${
+                o.disabled
+                  ? 'cursor-not-allowed text-subtle opacity-60'
+                  : on ? 'bg-white text-primary-800 shadow-sm dark:bg-dark-600 dark:text-primary-200' : 'text-muted hover:text-body'
               }`}
             >
-              {o.disabled && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
               {o.label}
             </button>
           );

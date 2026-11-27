@@ -1,11 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import {
-  Send,
-  Bot,
-  User,
-  MessageCircle,
-} from 'lucide-react';
+import { Send, Bot, User, Sparkles, MessageCircle } from 'lucide-react';
 import api from '../services/api';
 import Card from '../components/ui/Card';
 
