@@ -4,7 +4,7 @@ import YogaSession from '../models/YogaSession.js';
 import UserSession from '../models/UserSession.js';
 import Recommendation from '../models/Recommendation.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { planSession, buildReasoning } from './sessionPlanner.js';
+import { planSession, buildReasoning, validatePlan } from './sessionPlanner.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const TYPE_LABEL = {
@@ -61,6 +61,11 @@ export async function generateSession({
   if (!plan.exercises.length) {
     throw new AppError('We could not build a session from the current pose library.', 503, 'PLAN_EMPTY');
   }
+  const problems = validatePlan(plan, minutes);
+  if (problems.length) {
+    console.error('Invalid session plan:', problems.join('; '));
+    throw new AppError('We could not build a valid session. Please try again.', 500, 'PLAN_INVALID');
+  }
   const reasoning = buildReasoning(ctx, plan);
 
   const session = await YogaSession.create({
@@ -96,7 +101,7 @@ export async function generateSession({
   return {
     session: populated,
     reasoning,
-    plan: { totalSeconds: plan.totalSeconds, phases: plan.phases },
+    plan: { totalSeconds: plan.totalSeconds, poseCount: plan.poseCount, phases: plan.phases },
     recommendation: recommendation._id,
   };
 }

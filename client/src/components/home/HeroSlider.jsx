@@ -22,25 +22,32 @@ export default function HeroSlider({ className = '' }) {
 
   useEffect(() => {
     // Warm the next image so the cross-fade never shows a blank frame.
+    const slide = HERO_SLIDES[(index + 1) % HERO_SLIDES.length];
     const next = new Image();
-    next.src = HERO_SLIDES[(index + 1) % HERO_SLIDES.length].src;
+    next.sizes = '100vw';
+    if (slide.srcSet) next.srcset = slide.srcSet; // fetch the same WebP size the real <img> will pick
+    next.src = slide.src;
   }, [index]);
 
+  // People on Data Saver / very slow links keep the first slide: no background downloads.
+  const saveData = typeof navigator !== 'undefined' && (navigator.connection?.saveData || /(^|-)2g$/.test(navigator.connection?.effectiveType || ''));
+
   useEffect(() => {
+    if (saveData) return undefined;
     timer.current = setInterval(advance, INTERVAL);
     return () => clearInterval(timer.current);
-  }, [advance]);
+  }, [advance, saveData]);
 
   // Pause the rotation while the tab is hidden, so returning users don't land
   // mid-transition on a stale frame.
   useEffect(() => {
     const onVisibility = () => {
       clearInterval(timer.current);
-      if (!document.hidden) timer.current = setInterval(advance, INTERVAL);
+      if (!document.hidden && !saveData) timer.current = setInterval(advance, INTERVAL);
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [advance]);
+  }, [advance, saveData]);
 
   const goTo = (i) => {
     setIndex(i);
@@ -61,6 +68,8 @@ export default function HeroSlider({ className = '' }) {
         >
           <img
             src={HERO_SLIDES[index].src}
+            srcSet={HERO_SLIDES[index].srcSet}
+            sizes="100vw"
             alt=""
             fetchPriority={index === 0 ? 'high' : 'low'}
             decoding="async"

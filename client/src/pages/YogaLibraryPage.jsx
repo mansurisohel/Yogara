@@ -1,14 +1,14 @@
 import { useState, useEffect, useMemo, useCallback, useDeferredValue, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, X, ArrowRight, Sparkles, Bookmark, SlidersHorizontal, ArrowDownAZ, Check } from 'lucide-react';
-import api, { errorMessage } from '../services/api';
+import { usePoses } from '../hooks/usePoses';
 import YogaPoseCard, { DifficultyBadge } from '../components/media/YogaPoseCard';
 import ImageWithFallback from '../components/media/ImageWithFallback';
 import YogaBackground from '../components/ui/YogaBackground';
 import ErrorState from '../components/ui/ErrorState';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
-import { getPoseImage, getPoseImagePosition } from '../utils/imageMap';
+import { poseImageProps } from '../utils/imageMap';
 import { useFavoritePoses } from '../hooks/useFavoritePoses';
 import { filterPoses, COLLECTIONS } from '../utils/poseFilters';
 
@@ -83,7 +83,7 @@ function Chip({ active, onClick, children, count }) {
 function SkeletonCard() {
   return (
     <div className="overflow-hidden rounded-2xl border border-app surface-panel" aria-hidden="true">
-      <div className="aspect-[4/5] animate-pulse bg-surface-200 dark:bg-dark-800" />
+      <div className="aspect-[3/4] animate-pulse bg-surface-200 dark:bg-dark-800" />
       <div className="space-y-2.5 p-3 sm:p-5">
         <div className="h-4 w-2/3 animate-pulse rounded bg-surface-200 dark:bg-dark-800" />
         <div className="h-3 w-1/3 animate-pulse rounded bg-surface-200 dark:bg-dark-800" />
@@ -94,9 +94,7 @@ function SkeletonCard() {
 }
 
 export default function YogaLibraryPage() {
-  const [poses, setPoses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { poses, loading, error, retry: fetchPoses } = usePoses('card');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [sheetOpen, setSheetOpen] = useState(false);
   const searchRef = useRef(null);
@@ -130,23 +128,6 @@ export default function YogaLibraryPage() {
     },
     [setParams]
   );
-
-  const fetchPoses = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const { data } = await api.get('/api/yoga/poses');
-      setPoses(Array.isArray(data?.data) ? data.data : []);
-    } catch (err) {
-      setError(errorMessage(err, 'We could not load the pose library.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchPoses();
-  }, [fetchPoses]);
 
   // "/" focuses the search box (like most docs/catalog sites); Escape inside it clears.
   useEffect(() => {
@@ -275,7 +256,7 @@ export default function YogaLibraryPage() {
       {!loading && !error && poses.length > 0 && (
         <section className="mx-auto w-full max-w-7xl px-4 pt-8 sm:px-6 lg:px-8" aria-labelledby="goal-heading">
           <h2 id="goal-heading" className="mb-3 text-sm font-semibold text-body">Browse by goal</h2>
-          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-6">
             {COLLECTIONS.map((c) => {
               const active = collectionId === c.id;
               return (
@@ -284,7 +265,7 @@ export default function YogaLibraryPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => pickCollection(c)}
-                  className={`min-w-[9.5rem] shrink-0 rounded-2xl border p-4 text-left transition-all sm:min-w-0 ${
+                  className={`min-w-[9.5rem] shrink-0 snap-start rounded-2xl border p-3.5 text-left transition-all sm:min-w-0 sm:p-4 ${
                     active
                       ? 'border-primary-500 bg-primary-50 shadow-app dark:border-primary-400 dark:bg-primary-500/10'
                       : 'border-app surface-panel hover:-translate-y-0.5 hover:border-primary-300 hover:shadow-app dark:hover:border-primary-500/50'
@@ -306,35 +287,34 @@ export default function YogaLibraryPage() {
             to={`/yoga/${featured._id || featured.slug}`}
             className="group relative block overflow-hidden rounded-2xl border border-app shadow-app transition-all duration-300 hover:shadow-elevated"
           >
-            <div className="grid lg:grid-cols-[1.1fr_0.9fr]">
+            <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-cols-[1.1fr_0.9fr]">
               <div className="relative overflow-hidden">
                 <ImageWithFallback
-                  src={getPoseImage(featured)}
-                  alt=""
-                  fit="cover"
-                  position={getPoseImagePosition(featured)}
-                  className="aspect-[16/10] w-full lg:h-full lg:aspect-auto lg:min-h-[19rem]"
-                  imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-                  sizes="(max-width: 1024px) 100vw, 60vw"
+                  {...poseImageProps(featured)}
+                  alt={`${featured.name} — pose of the day`}
+                  fit="contain"
+                  className="aspect-[3/4] h-full w-full lg:aspect-auto lg:min-h-[19rem]"
+                  imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                  sizes="(max-width: 1024px) 40vw, 55vw"
                 />
               </div>
-              <div className="flex flex-col justify-center p-6 surface-panel sm:p-8">
-                <div className="mb-3 flex items-center gap-2">
+              <div className="flex min-w-0 flex-col justify-center p-4 surface-panel sm:p-6 lg:p-8">
+                <div className="mb-2 flex items-center gap-2 sm:mb-3">
                   <Sparkles className="h-4 w-4 text-accent-500 dark:text-accent-300" aria-hidden="true" />
                   <span className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-600 dark:text-accent-300">Pose of the day</span>
                 </div>
-                <h2 className="heading-display text-2xl text-body">{featured.name}</h2>
+                <h2 className="heading-display text-xl text-body sm:text-2xl">{featured.name}</h2>
                 {featured.sanskritName && (
                   <p className="mt-1 font-serif text-sm italic text-primary-600 dark:text-primary-300">{featured.sanskritName}</p>
                 )}
-                {featured.description && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted">{featured.description}</p>}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                {featured.description && <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted sm:mt-3 sm:line-clamp-3">{featured.description}</p>}
+                <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
                   <DifficultyBadge level={featured.difficulty} />
                   {featured.targetAreas?.slice(0, 3).map((a) => (
-                    <span key={a} className="rounded-md bg-surface-100 px-2 py-0.5 text-[0.6875rem] capitalize text-muted dark:bg-dark-800">{pretty(a)}</span>
+                    <span key={a} className="hidden rounded-md sm:inline-block bg-surface-100 px-2 py-0.5 text-[0.6875rem] capitalize text-muted dark:bg-dark-800">{pretty(a)}</span>
                   ))}
                 </div>
-                <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-primary-700 transition-colors group-hover:text-primary-600 dark:text-primary-300">
+                <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary-700 sm:mt-5 transition-colors group-hover:text-primary-600 dark:text-primary-300">
                   Learn this pose <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
               </div>
@@ -344,7 +324,7 @@ export default function YogaLibraryPage() {
       )}
 
       {/* ---------------------------- Filters ------------------------------ */}
-      <section className="sticky top-16 z-20 mt-8 border-y border-app bg-white/90 backdrop-blur-md dark:bg-dark-900/90 lg:top-18" aria-label="Filter poses">
+      <section className="sticky top-16 z-20 mt-8 border-y border-app bg-white/90 backdrop-blur-md dark:bg-dark-900/90 md:static" aria-label="Filter poses">
         <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
           {/* Phones: one compact row; everything else lives in the sheet. */}
           <div className="flex items-center gap-2 md:hidden">
@@ -450,7 +430,7 @@ export default function YogaLibraryPage() {
       {/* ------------------------------ Grid ------------------------------- */}
       <section className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
         {loading ? (
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 xl:grid-cols-4" aria-busy="true">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4" aria-busy="true">
             {Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)}
           </div>
         ) : error ? (
@@ -473,7 +453,7 @@ export default function YogaLibraryPage() {
           )
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
               {shown.map((pose) => <YogaPoseCard key={pose._id} pose={pose} />)}
             </div>
             {visible < results.length && (

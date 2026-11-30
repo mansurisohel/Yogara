@@ -1,63 +1,60 @@
 /**
  * Session planner — pure functions, no database.
  *
- * Given the pose library and a person's choices, builds an ordered sequence
- * whose durations add up to EXACTLY the requested time.
+ * Given the pose library and a person's choices, builds an ordered sequence of
+ * 7 to 9 DIFFERENT poses whose holds add up to EXACTLY the requested time.
+ *
+ * Hard rules (enforced here and re-checked by the caller):
+ *   - never fewer than MIN_POSES (7) and never more than MAX_POSES (9) poses
+ *     (only when the library itself has fewer eligible poses can a plan be shorter)
+ *   - no pose appears twice: a pose practised on both sides is ONE entry with
+ *     `side: 'both'` — the player splits its time evenly between right and left
+ *   - sum of durations === minutes * 60
  *
  * Structure (each exercise is tagged with a `phase`):
- *   warmup   centring breath + a few gentle, mobilising poses
+ *   warmup   centring breath + a gentle mobilising pose
  *   main     the core practice, ordered standing → balance → floor → inversions
- *   rest     short breathing / Child's-pose resets between main blocks (>= 15 min)
- *   cooldown winding-down stretches, then a final relaxation (Savasana)
+ *   rest     (20+ min) one Child's-pose reset in the middle of the main block
+ *   cooldown a winding-down stretch (or two), then a final relaxation (Savasana)
  *
- * How the three user choices change the result
- *   duration   sets the phase budgets; the sum of all holds equals the total.
- *   level      pose pool (beginner = beginner poses only), preference for harder
- *              poses at higher levels, hold lengths, and the maximum hold.
- *   intensity  hold lengths, pose emphasis, and the warm-up/cooldown share.
- *
- * The player does not add time between poses, so transition time is folded
- * into each hold rather than subtracted separately. That is what makes the
- * total exact.
+ * How the choices change the result
+ *   duration   sets how many poses (7 / 8 / 9) and how long each is held
+ *   level      pose pool (beginner = beginner poses only) and preference for harder poses
+ *   intensity  pose emphasis and the warm-up/cool-down balance
+ *   goal/mood  pose scoring
  */
 
 /** Test hook: counts how often the last-resort duration correction was needed (should stay 0). */
-export const plannerStats = { safetyCorrections: 0, widenedCaps: 0, widenedBy: {} };
+export const plannerStats = { safetyCorrections: 0 };
+
+export const MIN_POSES = 7;
+export const MAX_POSES = 9;
 
 export const PHASES = ['warmup', 'main', 'rest', 'cooldown'];
 export const PHASE_LABELS = { warmup: 'Warm-up', main: 'Main practice', rest: 'Breathing reset', cooldown: 'Cooldown' };
 
 const STEP = 5; // all durations are multiples of 5 seconds
-const MIN_HOLD = 30; // nobody can settle into a pose in less than ~30 s (about 5 breaths)
+const MIN_HOLD = 30; // nobody can settle into a pose in less than ~30 s (about 5 breaths); per side for two-sided poses
+const MAX_BILATERAL = 2; // two-sided poses cost twice the time, so keep a session from being all of them
 
 const round5 = (n) => Math.round(n / STEP) * STEP;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+/** 7 poses up to 10 min, 8 up to 20 min, 9 beyond — always inside [MIN_POSES, MAX_POSES]. */
+export const poseCountFor = (minutes) => clamp(minutes <= 10 ? 7 : minutes <= 20 ? 8 : 9, MIN_POSES, MAX_POSES);
 
 const LEVEL_ALLOWED = {
   beginner: ['beginner'],
   intermediate: ['beginner', 'intermediate'],
   advanced: ['beginner', 'intermediate', 'advanced'],
 };
-// Target hold (seconds) for a typical active pose at ~10 minutes: ~5-7 slow breaths.
-const BASE_HOLD = { beginner: 45, intermediate: 52, advanced: 60 };
-const INTENSITY_HOLD = { gentle: 0.9, moderate: 1, intense: 1.1 };
+const INTENSITIES = ['gentle', 'moderate', 'intense'];
 // Preference for poses of each difficulty, by the person's level.
 const LEVEL_POSE_PREFERENCE = {
   beginner: { beginner: 1, intermediate: 1, advanced: 1 },
   intermediate: { beginner: 0.9, intermediate: 1.35, advanced: 1 },
   advanced: { beginner: 0.75, intermediate: 1.25, advanced: 1.8 },
 };
-
-/** Fractions of the total, by session length. [warmup, main, cooldown] */
-const PHASE_SPLIT = [
-  [5, [0.2, 0.5, 0.3]],
-  [10, [0.18, 0.52, 0.3]],
-  [15, [0.17, 0.56, 0.27]],
-  [20, [0.15, 0.6, 0.25]],
-  [30, [0.13, 0.64, 0.23]],
-  [45, [0.11, 0.68, 0.21]],
-  [Infinity, [0.1, 0.7, 0.2]],
-];
 
 /* ------------------------------------------------------------------------ *
  * Pose helpers
@@ -179,21 +176,8 @@ export function scorePose(pose, ctx) {
 }
 
 /* ------------------------------------------------------------------------ *
- * Durations — a target hold, per-pose weights, and an exact fit
+ * Durations — per-pose weights and an exact fit
  * ------------------------------------------------------------------------ */
-
-/**
- * The hold a typical active pose receives, in seconds. Longer sessions and more
- * experienced / more intense practices hold a little longer, but the value is a
- * single number per session: every pose is then a small, explainable multiple of it.
- */
-export function targetHold(minutes, level, intensity) {
-  const lengthFactor = 0.9 + (0.3 * Math.min(minutes, 60)) / 60; // 0.9 @0min .. 1.2 @60min
-  const raw = (BASE_HOLD[level] ?? 40) * lengthFactor * (INTENSITY_HOLD[intensity] ?? 1);
-  return clamp(round5(raw), 30, 90);
-}
-
-const isGentleKind = (p) => has(p, 'restorative', 'meditation', 'breathing');
 
 /** How long this KIND of pose is held relative to a typical one. */
 function typeFactor(p) {
@@ -216,9 +200,9 @@ function difficultyFactor(p, level) {
 
 /** Ramp up at the start of the main block, peak in the middle, then settle. */
 function positionFactor(index, count) {
-  if (count < 4) return 1;
+  if (count < 3) return 1;
   const pos = (index + 0.5) / count;
-  if (pos < 0.2) return 0.92;
+  if (pos < 0.25) return 0.92;
   if (pos >= 0.4 && pos <= 0.75) return 1.08;
   return 1;
 }
@@ -228,15 +212,14 @@ function importanceFactor(percentile) {
   return percentile >= 0.67 ? 1.06 : percentile <= 0.33 ? 0.95 : 1;
 }
 
-/** Longest a pose may be held, as a multiple of the target hold. */
-const maxHoldFor = (p, H) => round5(H * (isGentleKind(p) ? 2 : 1.65));
-const minHoldFor = (H) => Math.max(MIN_HOLD, round5(H * 0.7));
+/** Time share of each phase's poses (relative). */
+const PHASE_WEIGHT = { warmup: 0.9, main: 1.12, rest: 0.8, cooldown: 1 };
 
 /**
  * Give every item a duration so that sum(duration * sides) === budget exactly.
  * Items: { hold (relative weight), min, max, sides }.  `sides` is 2 for poses
- * done on both sides: they share ONE duration (so left and right are always
- * equal) and move in steps of 10 s instead of 5 s.
+ * done on both sides: the stored duration is PER SIDE (so left and right are
+ * always equal) and moves in steps of 5 s per side, i.e. 10 s overall.
  * Returns an array of per-item durations, or null if the budget can't be met.
  */
 export function fitDurations(items, budget) {
@@ -253,7 +236,7 @@ export function fitDurations(items, budget) {
   let diff = budget - d.reduce((a, v, k) => a + v * mult(items[k]), 0);
   const order = items.map((_, k) => k).sort((a, b) => items[b].hold - items[a].hold);
   const dir = diff > 0 ? 1 : -1;
-  let guard = 20_000;
+  let guard = 50_000;
   while (diff !== 0 && guard-- > 0) {
     let moved = false;
     for (const k of order) {
@@ -272,24 +255,6 @@ export function fitDurations(items, budget) {
   return d;
 }
 
-/* ------------------------------------------------------------------------ *
- * Phase budgets
- * ------------------------------------------------------------------------ */
-const round10 = (n) => Math.round(n / 10) * 10;
-
-export function phaseBudgets(minutes, { intensity, calm }) {
-  const total = minutes * 60;
-  const [w0, , c0] = PHASE_SPLIT.find(([limit]) => minutes <= limit)[1];
-  let w = w0, c = c0;
-  if (intensity === 'gentle') { w += 0.02; c += 0.03; }
-  if (intensity === 'intense') { w += 0.01; c -= 0.02; }
-  if (calm) { w += 0.02; c += 0.05; }
-  // Multiples of 10 so the main block can always be split into equal left/right halves.
-  const warmup = Math.max(60, round10(total * w));
-  const cooldown = Math.max(90, round10(total * c));
-  return { warmup, main: total - warmup - cooldown, cooldown, total };
-}
-
 /** Length of the closing relaxation: ~10% of the session, never absurdly short or long. */
 export const relaxationLength = (minutes) => clamp(round5(minutes * 6), 30, 300);
 
@@ -302,11 +267,20 @@ const swapSides = (text) =>
     return m[0] === m[0].toUpperCase() ? out[0].toUpperCase() + out.slice(1) : out;
   });
 
-function cueFor(pose, { side, level }) {
-  let first = pose.instructions?.[0] || '';
-  if (side === 'left') first = swapSides(first);
+const sentence = (t) => (t && !/[.!?]$/.test(t) ? `${t}.` : t);
+
+/** Whole-minute / second wording for a hold, used in the cues of long holds. */
+function breathsFor(seconds) {
+  return Math.max(5, Math.round(seconds / 6 / 5) * 5); // ~6 s per slow breath
+}
+
+function cueFor(pose, { bilateral, level, perSide }) {
+  const first = pose.instructions?.[0] || '';
   const breath = level === 'beginner' && pose.breathingGuidance ? ` ${pose.breathingGuidance}` : '';
-  const text = `${first}${first && !/[.!?]$/.test(first) ? '.' : ''}${breath}`.trim();
+  const parts = [sentence(first) + breath];
+  if (bilateral) parts.push(`Hold ${Math.round(perSide)} seconds on the right, then switch and repeat on the left.`);
+  else if (perSide >= 150) parts.push(`Stay for about ${breathsFor(perSide)} slow breaths, softening a little more with each exhale.`);
+  const text = parts.join(' ').replace(/\s+/g, ' ').trim();
   return text || 'Breathe steadily and hold with ease.';
 }
 
@@ -347,262 +321,216 @@ function pickOrdered(candidates, order, count, scoreOf) {
 }
 
 /**
- * @param {object} input
- * @param {object[]} input.poses  Plain pose objects ({ _id, name, categories, difficulty, defaultDuration, ... }).
- * @param {number}   input.minutes
- * @param {'beginner'|'intermediate'|'advanced'} [input.level]
- * @param {'gentle'|'moderate'|'intense'} [input.intensity]
- * @returns {{ exercises: object[], phases: object[], totalSeconds: number, sessionType: string, level: string, intensity: string }}
+ * How the poses are split between the phases for a given total.
+ * Always sums to `count` (7..9). Warm-up and cooldown stay short on purpose: the
+ * point of a 7-9 pose session is a focused main practice with a proper wind-down.
  */
-
-/* ------------------------------------------------------------------------ *
- * The planner
- * ------------------------------------------------------------------------ */
+export function phaseLayout(count, { calm = false } = {}) {
+  const warmup = 2;
+  let cooldown = count >= 9 ? 3 : 2;
+  if (calm && count >= 8 && cooldown < 3) cooldown = 3;
+  const main = count - warmup - cooldown; // 3..4 (calm 7-pose sessions keep 3)
+  return { warmup, main, cooldown };
+}
 
 /**
  * @param {object} input
- * @param {object[]} input.poses  Plain pose objects ({ _id, name, categories, difficulty, defaultDuration, ... }).
- * @param {number}   input.minutes
+ * @param {object[]} input.poses  Plain pose objects ({ _id, name, categories, difficulty, ... }).
+ * @param {number}   input.minutes 5..60
  * @param {'beginner'|'intermediate'|'advanced'} [input.level]
  * @param {'gentle'|'moderate'|'intense'} [input.intensity]
- * @returns {{ exercises: object[], phases: object[], totalSeconds: number, sessionType: string, level: string, intensity: string, targetHold: number }}
+ * @returns {{ exercises: object[], phases: object[], totalSeconds: number, sessionType: string, level: string, intensity: string, poseCount: number }}
  */
 export function planSession(input) {
   const minutes = clamp(Math.round(input.minutes || 15), 5, 60);
   const level = LEVEL_ALLOWED[input.level] ? input.level : 'beginner';
-  const intensity = INTENSITY_HOLD[input.intensity] ? input.intensity : 'moderate';
+  const intensity = INTENSITIES.includes(input.intensity) ? input.intensity : 'moderate';
   const ctx = { ...input, level, intensity, minutes };
   const sessionType = determineSessionType(ctx);
   ctx.sessionType = sessionType;
-  const H = targetHold(minutes, level, intensity);
-  const minH = minHoldFor(H);
+  const total = minutes * 60;
 
   const calm =
     ['relaxation', 'meditation', 'breathing'].includes(sessionType) || ['relaxation', 'mindfulness'].includes(ctx.goal) || intensity === 'gentle';
 
   const pool = filterPool(input.poses || [], level, input.environment);
-  if (!pool.length) {
-    return { exercises: [], phases: [], totalSeconds: 0, sessionType, level, intensity, targetHold: H };
-  }
+  const empty = { exercises: [], phases: [], totalSeconds: 0, sessionType, level, intensity, poseCount: 0 };
+  if (!pool.length) return empty;
 
   const scores = new Map(pool.map((p) => [idOf(p), scorePose(p, ctx)]));
   const scoreOf = (p) => scores.get(idOf(p)) ?? 1;
   const sortedScores = [...scores.values()].sort((a, b) => a - b);
   const percentileOf = (p) => sortedScores.filter((v) => v <= scoreOf(p)).length / sortedScores.length;
 
+  // The target is 7-9; a library with fewer eligible poses simply yields a shorter plan
+  // (a pose is never repeated just to reach the count).
+  const wanted = poseCountFor(minutes);
+  const count = Math.min(wanted, MAX_POSES, pool.length);
+  const layout = phaseLayout(count, { calm });
+  if (count < wanted) {
+    // Tiny library: shrink the main block first, then the cooldown.
+    layout.main = Math.max(1, count - layout.warmup - layout.cooldown);
+    layout.cooldown = Math.max(1, count - layout.warmup - layout.main);
+    layout.warmup = count - layout.main - layout.cooldown;
+  }
+
   const used = new Set();
-  const exercises = [];
-  const push = (pose, duration, phase, extra = {}) => {
-    const side = extra.side || '';
-    exercises.push({
-      pose: pose._id ?? pose.id,
-      duration,
-      order: exercises.length,
-      phase,
-      side,
-      round: extra.round || 1,
-      instructions: extra.cue || cueFor(pose, { side, level }),
-      transition: transitionFor(phase, exercises.filter((e) => e.phase === phase).length),
-    });
-  };
+  const take = (p) => { used.add(idOf(p)); return p; };
+  const free = (p) => !used.has(idOf(p));
 
-  /** Fit a phase; if the caps make it impossible, widen them once rather than miss the target. */
-  const fitPhase = (items, budget, label = '?') => {
-    let d = fitDurations(items, budget);
-    if (!d) {
-      plannerStats.widenedCaps++;
-      plannerStats.widenedBy[label] = (plannerStats.widenedBy[label] || 0) + 1;
-      d = fitDurations(items.map((i) => ({ ...i, min: MIN_HOLD, max: i.max * 2 })), budget);
-    }
-    return d;
-  };
-
-  const budgets = phaseBudgets(minutes, { intensity, calm });
-  const breathing = pool.find(isBreathing) || input.poses.find(isBreathing);
+  const breathing = pool.find(isBreathing);
   const savasana = pool.find(isSavasana);
   const meditation = pool.find(isMeditation);
+  const childs = pool.find((p) => REST_ORDER.includes(slugOf(p)));
 
-  /* ---------------- Warm-up: centring breath + gentle mobilisers ---------------- */
-  {
-    let W = budgets.warmup;
-    const count = clamp(Math.round(W / (H * 0.95)), 2, 6);
-    const warmCandidates = (strict) =>
-      pool.filter(
-        (p) => !isBreathing(p) && !isRestorative(p) && !isMeditation(p) && !isBilateral(p) && p.difficulty === 'beginner' &&
-          !has(p, 'balance', 'arm_balance') && (!strict || WARMUP_ORDER.includes(slugOf(p)))
-      );
-    const strict = warmCandidates(true);
-    const poses = pickOrdered(strict.length >= count - 1 ? strict : warmCandidates(false), WARMUP_ORDER, breathing ? count - 1 : count, scoreOf);
+  /* ---------------- Closing relaxation (chosen first so nothing else takes it) ---------------- */
+  const final = take(savasana || meditation || breathing || pool.find((p) => isRestorative(p)) || [...pool].sort((a, b) => scoreOf(a) - scoreOf(b))[0]);
 
-    const items = [];
-    if (breathing) items.push({ pose: breathing, hold: H * 1.05, min: MIN_HOLD, max: round5(H * 2), cue: 'Settle in. Breathe slowly through the nose and let your shoulders soften.' });
-    for (const p of poses) items.push({ pose: p, hold: H * 0.95 * difficultyFactor(p, level), min: MIN_HOLD, max: maxHoldFor(p, H) });
-    if (!items.length) items.push({ pose: pool[0], hold: H, min: MIN_HOLD, max: W });
-    // Too few mobilisers for the time? Hand the surplus to the main practice instead of
-    // stretching the warm-up poses far beyond a sensible hold.
-    items.forEach((i) => { i.max = Math.min(i.max, round5(H * 1.6)); });
-    const warmCapacity = items.reduce((a, i) => a + i.max, 0);
-    const warmBudget = Math.min(W, warmCapacity);
-    budgets.main += W - warmBudget;
-    let d = fitPhase(items, warmBudget, 'warmup');
-    if (!d) { d = items.map((i) => i.min); d[0] += warmBudget - d.reduce((a, b) => a + b, 0); }
-    items.forEach((it, i) => { push(it.pose, d[i], 'warmup', { cue: it.cue }); used.add(idOf(it.pose)); });
-  }
+  /* ---------------- Rest pose: one Child's-pose reset on longer sessions ---------------- */
+  const wantRest = minutes >= 20 && layout.main >= 4 && childs && free(childs);
+  const restPose = wantRest ? take(childs) : null;
 
-  /* ---------------- Main practice (+ breathing resets) ---------------- */
-  {
-    const M = budgets.main;
-    const nRest = minutes >= 40 ? 2 : minutes >= 15 ? 1 : 0;
-    const restPose = pool.find((p) => REST_ORDER.includes(slugOf(p))) || breathing;
-    const restHold = restPose ? clamp(round10(H * 0.9), 30, 60) : 0;
-    let rests = restPose ? nRest : 0;
-    if (M - rests * restHold < 3 * minH) rests = 0;
-    const poseBudget = M - rests * restHold;
-
-    // Keep warm-up poses (and, for active sessions, the wind-down poses) out of the main
-    // block so the same pose isn't repeated in two phases of one session.
-    const reserved = new Set([...WARMUP_ORDER, ...(calm ? [] : COOLDOWN_ORDER)]);
-    const base = pool.filter((p) => !isBreathing(p) && !isMeditation(p) && !isSavasana(p) && (calm || !isRestorative(p)));
-    const unused = base.filter((p) => !used.has(idOf(p)));
-    const fresh = unused.filter((p) => !reserved.has(slugOf(p)));
-    const mainPool = fresh.length >= 4 ? fresh : unused.length >= 3 ? unused : base;
-    const candidates = (mainPool.length ? mainPool : pool.filter((p) => !isBreathing(p))).map((p) => ({
-      pose: p, sides: isBilateral(p) ? 2 : 1, score: scoreOf(p), stage: flowRank(p),
-    }));
-
-    // How many timed steps fit at the target hold (a two-sided pose is two steps).
-    const targetSteps = Math.max(2, Math.min(Math.floor(poseBudget / minH), Math.round(poseBudget / H)));
-
-    const rounds = [];
-    const stageCount = {};
-    let steps = 0;
-    const fillRound = (source, allowRepeat) => {
-      const round = [];
-      const left = new Set(source);
-      for (;;) {
-        const remaining = targetSteps - steps;
-        if (remaining <= 0) break;
-        const fits = [...left].filter((c) => c.sides <= remaining);
-        // One step short and only two-sided poses remain: allow overshooting by one.
-        const options = fits.length ? fits : [...left].filter(() => remaining === 1);
-        if (!options.length) break;
-        let best = null;
-        for (const c of options) {
-          const adj = c.score * (allowRepeat ? 1 : Math.pow(0.85, stageCount[c.stage] || 0));
-          if (!best || adj > best.adj) best = { c, adj };
-        }
-        left.delete(best.c);
-        round.push(best.c);
-        steps += best.c.sides;
-        stageCount[best.c.stage] = (stageCount[best.c.stage] || 0) + 1;
-      }
-      return round;
-    };
-    rounds.push(fillRound(candidates, false));
-    if (!rounds[0].length) { rounds[0].push([...candidates].sort((a, b) => b.score - a.score)[0]); steps = rounds[0][0].sides; }
-    // Library smaller than the time needs: repeat the best poses for another round (never shrink the holds).
-    while (steps < targetSteps && rounds.length < 4) {
-      const best = [...rounds[0]].sort((a, b) => b.score - a.score);
-      const extra = fillRound(best, true);
-      if (!extra.length) break;
-      rounds.push(extra);
-    }
-
-    // Order each round standing -> floor -> inversions, and expand two-sided poses.
-    const ordered = [];
-    rounds.forEach((r, ri) => {
-      const sorted = [...r].sort(
-        (a, b) => a.stage - b.stage || (has(a.pose, 'balance') ? 1 : 0) - (has(b.pose, 'balance') ? 1 : 0) ||
-          DIFF_ORDER[a.pose.difficulty] - DIFF_ORDER[b.pose.difficulty] || b.score - a.score
-      );
-      for (const c of sorted) ordered.push({ ...c, round: ri + 1 });
-    });
-
-    // Weight = pose type x difficulty-vs-level x position in the sequence x importance.
-    let units = ordered.map((c, i) => {
-      const w = clamp(
-        typeFactor(c.pose) * difficultyFactor(c.pose, level) * positionFactor(i, ordered.length) * importanceFactor(percentileOf(c.pose)),
-        0.7, 1.5
-      );
-      return { ...c, hold: H * w, min: minH, max: maxHoldFor(c.pose, H), sides: c.sides };
-    });
-
-    // If the minimum holds alone exceed the budget, drop the least important poses.
-    const minTotal = () => units.reduce((a, u) => a + u.min * u.sides, 0);
-    while (units.length > 2 && minTotal() > poseBudget) {
-      const idx = units.reduce((lo, u, i) => (u.score < units[lo].score ? i : lo), 0);
-      units.splice(idx, 1);
-    }
-
-    const d = fitPhase(units, poseBudget, 'main');
-    const durations = d || units.map((u) => u.hold);
-
-    // Insert resets at even time intervals, never between the two sides of a pose.
-    const cuts = [];
-    for (let r = 1; r <= rests; r++) cuts.push((poseBudget * r) / (rests + 1));
-    let elapsed = 0, nextCut = 0;
-    units.forEach((u, i) => {
-      const sides = u.sides === 2 ? ['right', 'left'] : [''];
-      for (const side of sides) {
-        push(u.pose, durations[i], 'main', { side, round: u.round });
-        elapsed += durations[i];
-      }
-      used.add(idOf(u.pose));
-      if (nextCut < cuts.length && elapsed >= cuts[nextCut] && i < units.length - 1) {
-        push(restPose, restHold, 'rest', { cue: restPose === breathing ? 'Pause. Breathe in for 4, out for 6.' : 'Rest here. Let your breath settle before continuing.' });
-        nextCut++;
-      }
-    });
-    const placed = exercises.filter((e) => e.phase === 'rest').length;
-    if (placed < rests) {
-      const lastMain = [...exercises].reverse().find((e) => e.phase === 'main');
-      if (lastMain) lastMain.duration += (rests - placed) * restHold;
-    }
-  }
-
-  /* ---------------- Cooldown: wind-down stretches, then final relaxation ---------------- */
-  {
-    const C = budgets.cooldown;
-    const final = savasana || meditation || breathing || pool[pool.length - 1];
-    const F = Math.min(relaxationLength(minutes), C - minH > 0 ? C - minH : C);
-    const coolAll = pool.filter(
-      (p) => idOf(p) !== idOf(final) && !isBreathing(p) && !isMeditation(p) && !isBilateral(p) &&
-        has(p, 'restorative', 'supine', 'forward_bend', 'seated') && !has(p, 'standing', 'arm_balance', 'balance')
+  /* ---------------- Warm-up ---------------- */
+  const warmCandidates = (strict) =>
+    pool.filter(
+      (p) => free(p) && !isBreathing(p) && !isRestorative(p) && !isMeditation(p) && !isBilateral(p) && p.difficulty === 'beginner' &&
+        !has(p, 'balance', 'arm_balance') && (!strict || WARMUP_ORDER.includes(slugOf(p)))
     );
-    const coolFresh = coolAll.filter((p) => !used.has(idOf(p)));
-    const coolPool = coolFresh.length >= 2 ? coolFresh : coolAll;
-
-    const closer = calm && C - F >= 4 * minH && (meditation || breathing) && idOf(meditation || breathing) !== idOf(final);
-    const closerHold = closer ? clamp(round5(H * 1.3), 30, 120) : 0;
-    const wanted = clamp(Math.round((C - F - closerHold) / (H * 1.05)), 1, 6);
-    const items = [];
-    for (const p of pickOrdered(coolPool, COOLDOWN_ORDER, wanted, scoreOf)) {
-      items.push({ pose: p, hold: H * typeFactor(p) * 0.95, min: minH, max: maxHoldFor(p, H) });
-    }
-    if (closer) items.push({ pose: meditation || breathing, hold: closerHold, min: MIN_HOLD, max: round5(H * 2), cue: 'Let your mind settle. Follow the breath without trying to change it.' });
-
-    // Never ask the stretches for less than their minimum or more than their maximum:
-    // trim from the end if the budget is tight; the final relaxation absorbs any surplus.
-    while (items.length > 1 && items.reduce((a, i) => a + i.min, 0) > C - F) items.pop();
-    const capacity = items.reduce((a, i) => a + i.max, 0);
-    const restBudget = Math.min(C - F, capacity);
-
-    const finalItem = { pose: final, cue: 'Release all effort. Let the floor hold you and breathe naturally.' };
-    let d = items.length ? fitPhase(items, restBudget, 'cooldown') : [];
-    if (items.length && !d) d = items.map((i) => i.min);
-    const restSum = d.reduce((a, b) => a + b, 0);
-    finalItem.final = C - restSum; // fixed ~10% share plus any surplus
-    items.forEach((it, i) => push(it.pose, d[i], 'cooldown', { cue: it.cue }));
-    push(finalItem.pose, finalItem.final, 'cooldown', { cue: finalItem.cue });
+  const warmPoses = [];
+  if (breathing && free(breathing) && layout.warmup >= 2) warmPoses.push(take(breathing));
+  const strictWarm = warmCandidates(true);
+  const warmPool = strictWarm.length >= layout.warmup - warmPoses.length ? strictWarm : warmCandidates(false);
+  for (const p of pickOrdered(warmPool, WARMUP_ORDER, layout.warmup - warmPoses.length, scoreOf)) warmPoses.push(take(p));
+  // Not enough gentle mobilisers (very small pools): fall back to the best-scoring free poses.
+  while (warmPoses.length < layout.warmup) {
+    const next = [...pool].filter(free).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
+    if (!next) break;
+    warmPoses.push(take(next));
   }
+
+  /* ---------------- Cooldown (stretches; the closing relaxation is added last) ---------------- */
+  const stretchCount = Math.max(0, layout.cooldown - 1);
+  const coolAll = pool.filter(
+    (p) => free(p) && !isBreathing(p) && !isMeditation(p) && !isBilateral(p) &&
+      has(p, 'restorative', 'supine', 'forward_bend', 'seated') && !has(p, 'standing', 'arm_balance', 'balance')
+  );
+  const coolPoses = [];
+  // A calm session ends with a seated stillness before Savasana when the library has one to spare.
+  if (calm && stretchCount >= 2 && meditation && free(meditation)) coolPoses.push(take(meditation));
+  for (const p of pickOrdered(coolAll.filter(free), COOLDOWN_ORDER, stretchCount - coolPoses.length, scoreOf)) coolPoses.push(take(p));
+  coolPoses.sort((a, b) => (isMeditation(a) ? 1 : 0) - (isMeditation(b) ? 1 : 0)); // meditation last, just before Savasana
+
+  /* ---------------- Main practice ---------------- */
+  const mainSlots = layout.main - (restPose ? 1 : 0);
+  const reserved = new Set([...WARMUP_ORDER, ...(calm ? [] : COOLDOWN_ORDER)]);
+  const base = pool.filter((p) => free(p) && !isBreathing(p) && !isMeditation(p) && !isSavasana(p) && (calm || !isRestorative(p)));
+  const fresh = base.filter((p) => !reserved.has(slugOf(p)));
+  // Prefer poses that aren't "owned" by the warm-up/cool-down, but never run short of choices.
+  const mainPool = fresh.length >= mainSlots ? fresh : base;
+  const candidates = mainPool.map((p) => ({ pose: p, sides: isBilateral(p) ? 2 : 1, score: scoreOf(p), stage: flowRank(p) }));
+
+  const chosen = [];
+  const stageCount = {};
+  let bilateralCount = 0;
+  const bilateralCap = minutes <= 5 ? 1 : MAX_BILATERAL;
+  const left = new Set(candidates);
+  while (chosen.length < mainSlots && left.size) {
+    let best = null;
+    for (const c of left) {
+      if (c.sides === 2 && bilateralCount >= bilateralCap) continue;
+      const adj = c.score * Math.pow(0.8, stageCount[c.stage] || 0); // spread across standing / floor / twists …
+      if (!best || adj > best.adj) best = { c, adj };
+    }
+    if (!best) break;
+    left.delete(best.c);
+    chosen.push(best.c);
+    bilateralCount += best.c.sides === 2 ? 1 : 0;
+    stageCount[best.c.stage] = (stageCount[best.c.stage] || 0) + 1;
+  }
+  // Could not fill (bilateral cap on a small pool): lift the cap rather than miss the count.
+  while (chosen.length < mainSlots && left.size) {
+    const best = [...left].sort((a, b) => b.score - a.score)[0];
+    left.delete(best);
+    chosen.push(best);
+  }
+  chosen.forEach((c) => used.add(idOf(c.pose)));
+
+  // Order: standing -> balance -> core -> back -> hips -> twists -> folds -> floor -> inversions.
+  const mainOrdered = chosen.sort(
+    (a, b) => a.stage - b.stage || (has(a.pose, 'balance') ? 1 : 0) - (has(b.pose, 'balance') ? 1 : 0) ||
+      DIFF_ORDER[a.pose.difficulty] - DIFF_ORDER[b.pose.difficulty] || b.score - a.score
+  );
+
+  /* ---------------- Assemble the sequence ---------------- */
+  const seq = [];
+  warmPoses.forEach((p, i) => seq.push({
+    pose: p, phase: 'warmup', pos: i, of: warmPoses.length,
+    ...(isBreathing(p) ? { cue: 'Settle in. Breathe slowly through the nose and let your shoulders soften.' } : {}),
+  }));
+  const restAt = Math.ceil(mainOrdered.length / 2); // after the middle of the main block
+  mainOrdered.forEach((c, i) => {
+    if (restPose && i === restAt) seq.push({ pose: restPose, phase: 'rest', pos: 0, of: 1, cue: 'Rest here. Let your breath settle before continuing.' });
+    seq.push({ pose: c.pose, phase: 'main', pos: i, of: mainOrdered.length, score: c.score });
+  });
+  if (restPose && restAt >= mainOrdered.length) seq.push({ pose: restPose, phase: 'rest', pos: 0, of: 1, cue: 'Rest here. Let your breath settle before continuing.' });
+  coolPoses.forEach((p, i) => seq.push({
+    pose: p, phase: 'cooldown', pos: i, of: coolPoses.length,
+    ...(isMeditation(p) ? { cue: 'Let your mind settle. Follow the breath without trying to change it.' } : {}),
+  }));
+  const finalItem = { pose: final, phase: 'cooldown', pos: coolPoses.length, of: coolPoses.length + 1, isFinal: true };
+  seq.push(finalItem);
+
+  /* ---------------- Durations: Savasana ~10%, the rest shared by weight, exact to the second ---------------- */
+  const F = Math.min(relaxationLength(minutes), total - MIN_HOLD * (seq.length - 1)); // never starve the other poses
+  finalItem.duration = F;
+  const timed = seq.filter((s) => !s.isFinal);
+  const items = timed.map((s) => {
+    const sides = isBilateral(s.pose) && s.phase === 'main' ? 2 : 1;
+    let w = typeFactor(s.pose) * difficultyFactor(s.pose, level) * PHASE_WEIGHT[s.phase];
+    if (s.phase === 'main') w *= positionFactor(s.pos, s.of) * importanceFactor(percentileOf(s.pose));
+    return { hold: clamp(w, 0.7, 1.6), min: MIN_HOLD, max: total, sides };
+  });
+  let d = fitDurations(items, total - F);
+  if (!d) {
+    // Only possible if the minimum holds alone exceed the time (tiny session, very long list): shrink Savasana first.
+    plannerStats.safetyCorrections++;
+    d = items.map((i) => i.min);
+    const rest = total - d.reduce((a, v, k) => a + v * items[k].sides, 0);
+    finalItem.duration = Math.max(MIN_HOLD, rest);
+  }
+
+  const exercises = [];
+  const phaseIdx = {};
+  const pushEx = (s, perSide, sides) => {
+    const duration = perSide * sides;
+    const i = (phaseIdx[s.phase] = (phaseIdx[s.phase] ?? -1) + 1);
+    exercises.push({
+      pose: s.pose._id ?? s.pose.id,
+      duration,
+      order: exercises.length,
+      phase: s.phase,
+      side: sides === 2 ? 'both' : '',
+      round: 1,
+      instructions: s.cue || s.isFinal
+        ? (s.cue || 'Release all effort. Let the floor hold you and breathe naturally.')
+        : cueFor(s.pose, { bilateral: sides === 2, level, perSide }),
+      transition: transitionFor(s.phase, i),
+    });
+  };
+  timed.forEach((s, i) => pushEx(s, d[i], items[i].sides));
+  // Insert the final relaxation at the end (timed items were built in sequence order, final last).
+  pushEx(finalItem, finalItem.duration, 1);
 
   /* ---------------- Final safety: land exactly on the target ---------------- */
-  const total = exercises.reduce((a, e) => a + e.duration, 0);
-  if (total !== minutes * 60) {
+  const sum = exercises.reduce((a, e) => a + e.duration, 0);
+  if (sum !== total) {
     plannerStats.safetyCorrections++;
     const last = exercises[exercises.length - 1];
-    last.duration = Math.max(MIN_HOLD, last.duration + (minutes * 60 - total));
+    last.duration = Math.max(MIN_HOLD, last.duration + (total - sum));
   }
+  // Hard cap, belt and braces: this can only trigger if the rules above are broken by a future edit.
+  if (exercises.length > MAX_POSES) exercises.length = MAX_POSES;
+  exercises.forEach((e, i) => { e.order = i; });
 
   const phases = PHASES.map((key) => {
     const list = exercises.filter((e) => e.phase === key);
@@ -616,8 +544,24 @@ export function planSession(input) {
     sessionType,
     level,
     intensity,
-    targetHold: H,
+    poseCount: exercises.length,
   };
+}
+
+/**
+ * Last line of defence before a plan is saved. Returns a list of problems (empty = fine):
+ * more than MAX_POSES poses, a repeated pose, or a total that isn't the requested time.
+ * (Fewer than MIN_POSES is legitimate only when the library has too few eligible poses,
+ * which the planner already handles, so it is not flagged here.)
+ */
+export function validatePlan(plan, minutes) {
+  const ids = (plan.exercises || []).map((e) => String(e.pose));
+  const problems = [];
+  if (ids.length > MAX_POSES) problems.push(`${ids.length} poses (max ${MAX_POSES})`);
+  if (new Set(ids).size !== ids.length) problems.push('a pose is repeated');
+  const sum = (plan.exercises || []).reduce((a, e) => a + e.duration, 0);
+  if (sum !== minutes * 60) problems.push(`duration ${sum}s instead of ${minutes * 60}s`);
+  return problems;
 }
 
 /** Plain-language explanation shown on the session intro screen. */
@@ -637,7 +581,7 @@ export function buildReasoning(ctx, plan) {
   if (ctx.goal) parts.push(`your focus is ${goalNames[ctx.goal] || ctx.goal}`);
 
   const phaseText = plan.phases.map((p) => `${mins(p.seconds)} ${p.label.toLowerCase()}`).join(', ');
-  const head = `A ${ctx.minutes}-minute ${plan.level} session at ${plan.intensity} intensity: ${phaseText}.`;
+  const head = `A ${ctx.minutes}-minute ${plan.level} session of ${plan.poseCount} poses at ${plan.intensity} intensity: ${phaseText}.`;
   const why = parts.length ? ` Chosen because ${parts.join(', ')}.` : '';
   const tail =
     ctx.stress >= 7

@@ -19,10 +19,20 @@ export default function AIAssistantPage() {
   const [loading, setLoading] = useState(false);
   const [conversationId, setConversationId] = useState(null);
   const messagesEndRef = useRef(null);
+  const inputRef = useRef(null);
 
+  // Keep the newest message in view — but not on first load, where it would scroll the whole page.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (messages.length || loading) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [messages, loading]);
+
+  // The text box grows with what is typed (up to ~6 lines) instead of scrolling inside one line.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [input]);
 
   const sendMessage = async (messageText) => {
     const text = messageText || input.trim();
@@ -58,30 +68,36 @@ export default function AIAssistantPage() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-12rem)] min-h-[28rem] lg:h-[calc(100dvh-8rem)]">
-      <div className="mb-4">
+    // Height = the screen minus the app chrome (top bar, bottom tab bar, page padding, this heading),
+    // so the input is always on screen and only the message list scrolls.
+    <div className="flex h-[calc(100dvh-16rem-env(safe-area-inset-bottom,0px))] min-h-[26rem] flex-col sm:h-[calc(100dvh-17rem-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-13rem)]">
+      <div className="mb-3 sm:mb-4">
         <h1 className="heading-display text-[1.75rem] text-body sm:text-3xl">AI Assistant</h1>
         <p className="mt-1.5 text-sm text-muted">Ask anything about yoga, from poses to breathing.</p>
       </div>
 
       {/* Messages area */}
-      <Card padding="none" className="flex-1 flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <Card padding="none" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+         {/* min-h-full + my-auto: centred when there is room, and scrolls from the top when there is
+             not (a plain "justify-center" would clip the top and bottom on short screens). */}
+         <div className="flex min-h-full flex-col space-y-4">
           {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center px-4">
-              <div className="w-16 h-16 rounded-2xl bg-primary-50 dark:bg-primary-500/15 flex items-center justify-center mb-4">
-                <MessageCircle className="h-8 w-8 text-primary-500" />
+            <div className="my-auto flex flex-col items-center py-2 text-center sm:px-4">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 dark:bg-primary-500/15 sm:mb-4 sm:h-16 sm:w-16">
+                <MessageCircle className="h-6 w-6 text-primary-500 sm:h-8 sm:w-8" aria-hidden="true" />
               </div>
-              <h3 className="text-lg font-medium text-body mb-1">How can I help?</h3>
-              <p className="text-sm text-muted mb-6 max-w-sm">
+              <h2 className="mb-1 text-lg font-medium text-body">How can I help?</h2>
+              <p className="mb-4 max-w-sm text-sm text-muted sm:mb-6">
                 Ask me about poses, routines, breathing techniques, or anything yoga-related.
               </p>
-              <div className="flex flex-wrap justify-center gap-2 max-w-md">
-                {SUGGESTIONS.map((s) => (
+              <div className="flex max-w-lg flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s, i) => (
                   <button
                     key={s}
+                    type="button"
                     onClick={() => sendMessage(s)}
-                    className="px-3 py-1.5 rounded-lg surface-muted text-xs text-muted hover:bg-surface-200 dark:hover:bg-dark-600 transition-colors"
+                    className={`${i >= 4 ? 'hidden sm:inline-flex' : 'inline-flex'} min-h-9 items-center rounded-xl surface-muted px-3 py-1.5 text-left text-[0.8125rem] leading-snug text-muted transition-colors hover:bg-surface-200 hover:text-body dark:hover:bg-dark-600`}
                   >
                     {s}
                   </button>
@@ -101,7 +117,7 @@ export default function AIAssistantPage() {
                     <Bot className="h-4 w-4 text-primary-600 dark:text-primary-300" />
                   </div>
                 )}
-                <div className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed ${
+                <div className={`min-w-0 max-w-[85%] break-words px-3.5 py-2.5 [overflow-wrap:anywhere] sm:max-w-[75%] sm:px-4 sm:py-3 rounded-2xl text-sm leading-relaxed ${
                   msg.role === 'user'
                     ? 'bg-primary-500 text-white rounded-br-md'
                     : 'surface-muted text-body rounded-bl-md'
@@ -133,28 +149,33 @@ export default function AIAssistantPage() {
             </div>
           )}
           <div ref={messagesEndRef} />
+         </div>
         </div>
 
         {/* Input */}
-        <div className="border-t border-app p-3">
+        <div className="border-t border-app p-2.5 sm:p-3">
           <div className="flex items-end gap-2">
             <textarea
+              ref={inputRef}
+              aria-label="Message the assistant"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Ask about yoga..."
               rows={1}
-              className="flex-1 resize-none rounded-xl border border-app surface-panel px-4 py-2.5 text-sm dark:text-dark-100 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 max-h-32"
+              className="min-w-0 flex-1 resize-none rounded-xl border border-app surface-panel px-3.5 py-2.5 text-base leading-snug dark:text-dark-100 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 sm:px-4 sm:text-sm"
             />
             <button
+              type="button"
               onClick={() => sendMessage()}
               disabled={!input.trim() || loading}
-              className="p-2.5 rounded-xl bg-primary-500 text-white hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              aria-label="Send message"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-500 text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>
           </div>
-          <p className="text-xs text-subtle mt-2 text-center">
+          <p className="mt-2 text-center text-[0.6875rem] leading-snug text-subtle sm:text-xs">
             Yogara provides yoga guidance, not medical advice. Consult a professional for health concerns.
           </p>
         </div>

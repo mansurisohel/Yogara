@@ -10,10 +10,20 @@ import Button from '../components/ui/Button';
 import Spinner from '../components/ui/Spinner';
 import ImageWithFallback from '../components/media/ImageWithFallback';
 import YogaraLogo from '../components/brand/YogaraLogo';
-import { getPoseImage, getPoseImagePosition } from '../utils/imageMap';
+import { poseImageProps } from '../utils/imageMap';
 
 const PHASE_LABELS = { warmup: 'Warm-up', main: 'Main practice', rest: 'Breathing reset', cooldown: 'Cooldown' };
-const SIDE_LABELS = { right: 'Right side', left: 'Left side' };
+const SIDE_LABELS = { right: 'Right side', left: 'Left side', both: 'Both sides' };
+
+/**
+ * A pose practised on both sides is ONE exercise (`side: 'both'`): the first half of its time is the
+ * right side, the second half the left. Older sessions stored separate 'right' / 'left' entries.
+ */
+export function activeSide(exercise, timeLeft) {
+  if (!exercise?.side) return '';
+  if (exercise.side !== 'both') return exercise.side;
+  return timeLeft > exercise.duration / 2 ? 'right' : 'left';
+}
 
 const formatTime = (s) => {
   const total = Math.max(0, Math.round(s));
@@ -117,7 +127,7 @@ export default function SessionPage() {
       const ex = exercises[index];
       if (!ex) return;
       const poseId = ex.pose?._id || ex.pose;
-      // A pose can appear several times (left/right sides, repeat rounds): add the time up.
+      // Sessions saved before the 7-9 pose rule may list a pose several times (left/right sides): add the time up.
       setPosesCompleted((prev) =>
         prev.some((p) => p.pose === poseId)
           ? prev.map((p) => (p.pose === poseId ? { ...p, duration: (p.duration || 0) + ex.duration } : p))
@@ -243,10 +253,8 @@ export default function SessionPage() {
     return (
       <div className="relative flex min-h-dvh flex-col overflow-y-auto bg-dark-950 text-dark-100">
         <ImageWithFallback
-          src={getPoseImage(exercises[0]?.pose)}
-          alt=""
-          fit="cover"
-          position={getPoseImagePosition(exercises[0]?.pose)}
+          {...poseImageProps(exercises[0]?.pose)}
+          sizes="100vw"
           className="absolute inset-0 h-full w-full opacity-25"
         />
         <span className="absolute inset-0 bg-gradient-to-b from-dark-950/80 via-dark-950/92 to-dark-950" aria-hidden="true" />
@@ -382,10 +390,9 @@ export default function SessionPage() {
           className="absolute inset-0"
         >
           <ImageWithFallback
-            src={getPoseImage(currentPose)}
+            {...poseImageProps(currentPose)}
             alt=""
-            fit="cover"
-            position={getPoseImagePosition(currentPose)}
+            sizes="320px"
             className="h-full w-full blur-2xl"
           />
         </motion.div>
@@ -453,10 +460,9 @@ export default function SessionPage() {
                 <ProgressRing progress={poseProgress} />
                 <div className="absolute inset-[6%] overflow-hidden rounded-full bg-dark-900/70 ring-1 ring-white/10">
                   <ImageWithFallback
-                    src={getPoseImage(currentPose)}
+                    {...poseImageProps(currentPose)}
                     alt={currentPose?.name || 'Current pose'}
-                    fit="cover"
-                    position={getPoseImagePosition(currentPose)}
+                    sizes="(max-width: 640px) 45vw, 256px"
                     className={`h-full w-full transition-all duration-500 ${isPaused ? 'scale-100 grayscale' : 'scale-105'}`}
                   />
                 </div>
@@ -478,8 +484,13 @@ export default function SessionPage() {
                   <p className="mb-1.5 flex items-center justify-center gap-2 text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-primary-300">
                     <span>{PHASE_LABELS[currentExercise.phase] || currentExercise.phase}</span>
                     {currentExercise.side && (
-                      <span className="rounded-full bg-white/10 px-2 py-0.5 normal-case tracking-normal text-dark-200">
-                        {SIDE_LABELS[currentExercise.side]}
+                      <span
+                        key={activeSide(currentExercise, timeLeft)}
+                        className="rounded-full bg-white/10 px-2 py-0.5 normal-case tracking-normal text-dark-200"
+                        aria-live="polite"
+                      >
+                        {SIDE_LABELS[activeSide(currentExercise, timeLeft)]}
+                        {currentExercise.side === 'both' && activeSide(currentExercise, timeLeft) === 'left' && ' · switched'}
                       </span>
                     )}
                   </p>

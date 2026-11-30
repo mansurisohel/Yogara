@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import BadgeIcon from '../components/ui/BadgeIcon';
 import { useNavigate } from 'react-router-dom';
 import {
   Mail, Save, Award, Flame, Calendar, Trash2, AlertTriangle, CheckCircle2, AlertCircle,
@@ -315,7 +316,7 @@ export default function ProfilePage() {
               <ul className="flex flex-wrap gap-2">
                 {badges.slice(0, 12).map((b) => (
                   <li key={b._id || b.name} title={b.description} className="inline-flex items-center gap-1.5 rounded-full bg-accent-50 px-3 py-1.5 text-xs font-medium text-accent-800 dark:bg-accent-500/15 dark:text-accent-200">
-                    {b.icon && <span aria-hidden="true">{b.icon}</span>}
+                    <BadgeIcon name={b.icon} className="h-3.5 w-3.5" />
                     {b.name}
                   </li>
                 ))}

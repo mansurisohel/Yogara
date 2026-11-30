@@ -51,11 +51,11 @@ function Item({ n, onOpen, onRead, onRemove }) {
       {/* Row actions: always visible on touch, revealed on hover / focus on desktop */}
       <span className="flex shrink-0 flex-col gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
         {unread && (
-          <button type="button" onClick={() => onRead(n._id)} aria-label="Mark as read" title="Mark as read" className="rounded-md p-1.5 text-subtle hover:bg-surface-200 hover:text-body dark:hover:bg-dark-700">
+          <button type="button" onClick={() => onRead(n._id)} aria-label="Mark as read" title="Mark as read" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-subtle hover:bg-surface-200 hover:text-body dark:hover:bg-dark-700">
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
-        <button type="button" onClick={() => onRemove(n._id)} aria-label="Delete notification" title="Delete" className="rounded-md p-1.5 text-subtle hover:bg-surface-200 hover:text-red-600 dark:hover:bg-dark-700">
+        <button type="button" onClick={() => onRemove(n._id)} aria-label="Delete notification" title="Delete" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-subtle hover:bg-surface-200 hover:text-red-600 dark:hover:bg-dark-700">
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </span>
@@ -125,15 +125,23 @@ export default function NotificationBell({ onPhoto = false, className = '' }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+        className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
           onPhoto ? 'text-white/90 hover:bg-white/15 hover:text-white' : 'text-muted hover:bg-surface-200/70 hover:text-body dark:hover:bg-dark-700/70'
         } ${open ? (onPhoto ? 'bg-white/15' : 'bg-surface-200/70 text-body dark:bg-dark-700/70') : ''}`}
       >
         <Bell className={`h-5 w-5 ${ringing ? 'bell-ring' : ''}`} aria-hidden="true" />
         {unread > 0 && (
+          // A fixed 18px circle for 1 digit (width === height, so it can never squash into an oval);
+          // two digits or "99+" widen into a pill of the same height. It is placed by explicit
+          // offsets on the top-right corner of the bell icon, with a cut-out ring in the header's own
+          // background colour (a box-shadow, so it never changes the badge's size).
           <span
+            key={badge}
             aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[0.625rem] font-bold leading-none text-white ring-2 ring-white dark:ring-dark-900"
+            className={`badge-pop ${ringing ? 'badge-halo' : ''} pointer-events-none absolute left-[1.375rem] top-[0.3125rem] box-border inline-flex h-[1.125rem] items-center justify-center rounded-full bg-rose-600 text-[0.6875rem] font-bold leading-none tabular-nums text-white ${
+              badge.length === 1 ? 'w-[1.125rem]' : 'min-w-[1.125rem] px-[0.3125rem]'
+            }`}
+            style={{ boxShadow: onPhoto ? '0 0 0 2px rgb(0 0 0 / 0.25)' : '0 0 0 2px var(--app-bg)' }}
           >
             {badge}
           </span>

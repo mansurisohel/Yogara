@@ -107,11 +107,19 @@ SPA rewrites are included (`vercel.json`, `public/_redirects`) so refreshing `/t
 ## Session generation
 
 `server/src/services/sessionPlanner.js` builds sessions from your chosen **duration, level, intensity,
-focus and environment**. Durations always add up to exactly the chosen time.
+focus and environment**.
 
-Phases: **Warm-up → Main practice (with Breathing resets for 15+ min) → Cooldown** ending in Savasana.
-Beginner uses beginner poses with shorter holds; advanced prefers harder poses with longer holds.
-Two-sided poses are practised right then left. Very long sessions repeat the best poses in rounds.
+* **7 to 9 poses, never more.** 5-10 min → 7 poses, 11-20 min → 8, longer → 9. A longer session means longer
+  holds, not more poses (long holds are coached with a breath count).
+* **No duplicates.** Every pose appears once. A pose practised on both sides is a single entry
+  (`side: "both"`); the player gives the first half of its time to the right side and the second half to the left.
+* **Exact duration.** Hold lengths always add up to precisely the chosen time (Savasana ≈ 10%, the rest shared by
+  pose type, difficulty vs. your level, position in the flow and how well the pose matches your goal and mood).
+* **Structure:** warm-up (2) → main practice (3-4, ordered standing → balance → floor → inversions, spread across
+  pose families, at most two two-sided poses) → a Child's-pose rest in the middle of 20+ min sessions → cooldown
+  ending in Savasana. Beginner uses beginner poses only; recently practised poses are used less often.
+* `validatePlan()` re-checks count, duplicates and total before anything is saved. If the library has fewer eligible
+  poses than the target, the plan is shorter rather than repeating a pose.
 
 ## Pose images
 
@@ -121,6 +129,17 @@ its photo by slug, name or Sanskrit name (so `Warrior 2`, `Downward Dog` or `Tad
 To add a pose photo, drop a correctly named file in the folder (e.g. `crow-pose.jpg`), no code change.
 A pose with no photo shows the neutral Yogara placeholder; it never borrows another pose's picture.
 The folder always wins over a stale `imageUrl` stored in the database.
+
+### Image performance
+
+Run `python3 scripts/optimize_images.py` (needs `pip install pillow`) from `client/` after adding or replacing photos.
+It shrinks the originals (no pose photo is bigger than ~600 KB; some used to be 7 MB), writes WebP copies at several
+widths into `optimized/`, and writes `optimized/manifest.json` with each photo's size and a tiny blurred placeholder.
+The app then loads a ~10 KB card image instead of the full photo, shows the blurred placeholder instantly, lazy-loads
+off-screen images, and shows photos whole (blurred backdrop) instead of cropping them when the frame's shape doesn't match.
+Hashed build files and images are cached long-term (`vercel.json`, `public/_headers`). The pose library API sends a
+compact `?view=card` list, gzip-compresses responses, caches for a minute server-side and in the browser, and the client
+shares one cached copy between the Library, landing page and pose pages.
 
 ## Notifications
 
@@ -138,17 +157,72 @@ both XP and session requirements are met), milestones, badges, a 12-week activit
 recent practice. Badges are awarded automatically after each completed session. Streaks and "today" use
 your own timezone, and a streak you let lapse is shown as 0 rather than a stale number.
 
+## Practice levels
+
+Every new account starts at **Level 1 · Beginner**. Higher levels are earned, and both requirements must be met:
+
+| Level | Requirement |
+|---|---|
+| 1 · Beginner | always unlocked |
+| 2 · Intermediate | 10 completed sessions **and** 300 XP |
+| 3 · Advanced | 30 completed sessions **and** 1,000 XP |
+
+The unlocked level is stored on the server (`user.progression.unlockedLevel`), only ever goes up, and no API accepts
+it from the client. It is enforced on the backend everywhere a level is used: generating a session, starting a session,
+saving your profile, and the onboarding assessment (a self-reported "Advanced" is saved but capped at what you have
+unlocked). Locked levels return `403 LEVEL_LOCKED` with a message saying what is still needed. Accounts that existed
+before levels were introduced keep the level they were already practising at. "Start fresh" resets you to Level 1.
+The tiers are defined in `server/src/services/levelRules.js`. The XP ladder (Seedling, Sprout, ...) is shown as **Rank**.
+
+## Troubleshooting
+
+**"This slug is already in use" / duplicate-key error when generating a session.** Generated sessions have no
+`slug`. This error means MongoDB still holds a unique `slug` index from an older version of the schema, so every new
+session collides on `slug: null`. The server now drops such stale unique indexes on start-up (and retries once if one
+is hit while generating). To do it by hand: `cd server && npm run db:repair`.
+
 ## Session timing
 
-Each session has one **target hold** (from level, intensity and length). Every pose gets that hold times a small,
-explainable factor (pose type, difficulty vs. your level, position in the sequence, importance), then times are
-fitted so they add up to exactly the chosen duration. Left and right sides always get equal time, the closing
-relaxation is about 10% of the session, and no pose is shorter than 30 seconds.
+Sessions are built around a fixed **number of steps** that depends on the length you choose, so they never turn
+into a rushed parade of poses:
+
+| Length | Steps | Typical hold |
+|---|---|---|
+| 5 min | 6 | 40–60 s |
+| 10 min | 8 | 50–110 s |
+| 15 min | 8 | 75–170 s |
+| 20 min | 8 | 90–210 s |
+| 30 / 45 / 60 min | 14 / 20 / 26 | longer sessions add steps gradually |
+
+A step is one timed pose, and a pose practised on both sides counts as two (right, then left). The structure is
+warm-up (opening breath + gentle mobiliser) → main practice → cooldown → closing relaxation. Because fewer steps
+mean longer holds, longer sessions prefer slow floor-based poses that are naturally held for a couple of minutes,
+and each kind of pose has its own sensible maximum. Durations always add up to exactly the time you chose,
+left and right sides get equal time, no pose is shorter than 30 s, and a pose is never repeated in a session
+of up to 20 minutes. Level decides which poses are eligible; the structure is in `structureFor()` in
+`server/src/services/sessionPlanner.js`.
+
+## Duplicate poses
+
+Poses are matched by **identity**, not just name: `"Happy Baby Pose (60 seconds)"`, `"Seated Cat-Cow"`,
+`"Equal Breathing"` and similar variants are recognised as poses already in the library
+(`server/src/services/poseIdentity.js`). The library API never returns duplicates, a pose can't be picked twice in a
+session, the admin API refuses to create one (`409 DUPLICATE_POSE`), and the server hides existing duplicates on
+start-up (the official entry is kept; sessions and history are re-pointed to it first). To preview or do it by hand:
+`npm run db:dedupe -- --dry-run`, `npm run db:dedupe`, and `npm run db:dedupe -- --purge` to delete them for good.
+
+## Journey
+
+Destinations unlock strictly in order (Rishikesh → Himalayas → Mysore → Kerala → Tamil Nadu), each needing both
+XP and sessions. Journey progress counts from a **baseline**: "Restart journey" on the Journey page (or
+`npm run db:reset-journey -- --email you@example.com`) moves it to your current totals, so the road starts again at
+Rishikesh while XP, rank, badges and history are kept. The destination text and unlock criteria come from
+`server/src/seed/catalog.js` and are brought back in line once per `JOURNEY_CONTENT_VERSION`.
 
 ## Tests
 
 
 ```bash
-cd server && npm test      # session planner & timing balance, env, refresh tokens, dates, notifications, journey rules
+cd server && npm test      # session planner & timing, levels & progression (incl. service-level), env, refresh tokens, notifications, journey, stale-index repair
 cd client && npm test      # library filtering, pose-image matching, time helpers, journey UI helpers
 ```

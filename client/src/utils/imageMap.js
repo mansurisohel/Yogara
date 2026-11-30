@@ -66,21 +66,25 @@ const SESSION_IMAGES = {
 export const HERO_SLIDES = [
   {
     src: '/images/hero/slide-1.jpg',
+    srcSet: '/images/hero/optimized/slide-1-800.webp 800w, /images/hero/optimized/slide-1-1280.webp 1280w, /images/hero/optimized/slide-1-1920.webp 1920w',
     alt: 'A woman holding Warrior II in a sunlit studio',
     position: 'center 42%',
   },
   {
     src: '/images/hero/slide-2.jpg',
+    srcSet: '/images/hero/optimized/slide-2-800.webp 800w, /images/hero/optimized/slide-2-1280.webp 1280w, /images/hero/optimized/slide-2-1920.webp 1920w',
     alt: 'A woman seated in meditation with her eyes closed',
     position: 'center 38%',
   },
   {
     src: '/images/hero/slide-3.jpg',
+    srcSet: '/images/hero/optimized/slide-3-800.webp 800w, /images/hero/optimized/slide-3-1280.webp 1280w, /images/hero/optimized/slide-3-1920.webp 1920w',
     alt: 'A woman in Downward-Facing Dog on a yoga mat',
     position: 'center 50%',
   },
   {
     src: '/images/hero/slide-4.jpg',
+    srcSet: '/images/hero/optimized/slide-4-800.webp 800w, /images/hero/optimized/slide-4-1280.webp 1280w, /images/hero/optimized/slide-4-1920.webp 1920w',
     alt: 'A woman balancing in Half Moon pose',
     position: 'center 38%',
   },
@@ -89,6 +93,23 @@ export const HERO_SLIDES = [
 const DEFAULT_SESSION_IMAGE = '/images/hero/meditation.jpg';
 /** No pose photo available -> empty string; ImageWithFallback draws the brand placeholder. */
 const DEFAULT_POSE_IMAGE = '';
+
+/**
+ * Everything the UI needs to show a pose photo quickly and without distortion:
+ *   src      full-size JPEG (fallback / detail pages)
+ *   srcSet   WebP at several widths, so a card downloads ~10 KB instead of the full photo
+ *   lqip     tiny blurred preview (data URI) shown instantly while the photo loads
+ *   ratio    intrinsic width / height, used to avoid cropping photos that don't fit their frame
+ * Fields other than `src` are only present for photos the image optimiser has processed.
+ */
+export function getPoseImageSet(pose) {
+  if (!pose) return { src: DEFAULT_POSE_IMAGE };
+  const input = typeof pose === 'string' ? { name: pose, slug: pose } : pose;
+  const hit = matchPoseImage(input, INDEX);
+  if (hit) return { src: hit.url, srcSet: hit.srcSet, lqip: hit.lqip, ratio: hit.w && hit.h ? hit.w / hit.h : undefined };
+  const url = typeof input.imageUrl === 'string' ? input.imageUrl.trim() : '';
+  return { src: url || DEFAULT_POSE_IMAGE };
+}
 
 /** Normalise a pose name into the slug form used for matching. */
 export function slugifyPose(value = '') {
@@ -134,3 +155,9 @@ export function getSessionImage(type) {
 export const POSE_IMAGE_FILES = poseFiles;
 
 export { DEFAULT_POSE_IMAGE, DEFAULT_SESSION_IMAGE };
+
+/** Spread onto <ImageWithFallback {...poseImageProps(pose)} /> for srcset, placeholder and focal point. */
+export function poseImageProps(pose) {
+  const { src, srcSet, lqip, ratio } = getPoseImageSet(pose);
+  return { src, srcSet, lqip, ratio, position: getPoseImagePosition(pose) };
+}

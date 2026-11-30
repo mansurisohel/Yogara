@@ -1,12 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Sunrise, Clock, ArrowRight, Sparkles, Heart, Shield, Eye } from 'lucide-react';
 import ImageWithFallback from '../media/ImageWithFallback';
 import Button from '../ui/Button';
 import { DifficultyBadge } from '../media/YogaPoseCard';
-import api from '../../services/api';
-import { getPoseImage, getPoseImagePosition } from '../../utils/imageMap';
+import { usePoses } from '../../hooks/usePoses';
+import { poseImageProps } from '../../utils/imageMap';
 
 /**
  * Deterministically pick a "pose of the day" from the fetched list.
@@ -37,22 +37,9 @@ const stagger = (i) => ({
  * Two-column layout with properly contained image and rich content.
  */
 export default function PoseOfTheDay() {
-  const [poses, setPoses] = useState([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get('/api/yoga/poses')
-      .then(({ data }) => {
-        if (!cancelled) {
-          setPoses(Array.isArray(data.data) ? data.data : []);
-          setLoaded(true);
-        }
-      })
-      .catch(() => setLoaded(true));
-    return () => { cancelled = true; };
-  }, []);
+  // The daily pose shows benefits, so it needs the full records (shared + cached with other callers).
+  const { poses, loading } = usePoses('full');
+  const loaded = !loading;
 
   const pose = useMemo(() => pickDaily(poses), [poses]);
 
@@ -76,10 +63,9 @@ export default function PoseOfTheDay() {
             {/* Fixed-height container with object-contain to show the full pose */}
             <div className="relative h-[280px] sm:h-[340px] lg:h-full lg:min-h-[420px]">
               <ImageWithFallback
-                src={getPoseImage(pose)}
+                {...poseImageProps(pose)}
                 alt={`${pose.name} — full pose demonstration`}
-                fit="cover"
-                position={getPoseImagePosition(pose)}
+                fit="contain"
                 className="absolute inset-0 h-full w-full"
                 imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 sizes="(max-width: 1024px) 100vw, 50vw"

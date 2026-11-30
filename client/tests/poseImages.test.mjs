@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listPoseImages } from '../vite-plugins/poseImages.js';
+import { listPoseImages, withOptimized } from '../vite-plugins/poseImages.js';
 import { buildPoseImageIndex, matchPoseImage, normalizeKey } from '../src/utils/poseImageMatcher.js';
 import { POSES } from '../../server/tests/helpers/poses.js';
 
@@ -30,7 +30,7 @@ const EXPECTED = {
 test('the plugin lists exactly the photos in public/images/poses, and every URL resolves to a real file', () => {
   const onDisk = fs.readdirSync(DIR).filter((n) => /\.jpe?g$/i.test(n));
   assert.equal(files.length, onDisk.length);
-  assert.equal(files.length, 31);
+  assert.ok(files.length >= 31, 'at least the 31 seed poses have a photo');
   for (const f of files) assert.ok(fs.existsSync(path.join(DIR, decodeURIComponent(f.url.split('/').pop()))), f.url);
 });
 
@@ -65,7 +65,7 @@ test('older / differently-written names in an existing database still find the r
 });
 
 test('unknown poses get NO photo (never Mountain Pose or any other pose)', () => {
-  for (const name of ['Crow Pose', 'Headstand', 'Wheel Pose', 'Wide-Legged Forward Bend', 'Warrior', 'Forward Bend', 'Eagle Pose', '', 'Pose'])
+  for (const name of ['Crow Pose', 'Headstand', 'Wheel Pose', 'Wide-Legged Forward Bend', 'Warrior', 'Forward Bend', 'Wheel Pose Variation Nine', '', 'Pose'])
     assert.equal(match({ name }), null, name);
   assert.equal(matchPoseImage(null, index), null);
   assert.equal(matchPoseImage({ name: 'Mountain Pose' }, buildPoseImageIndex([])), null);
@@ -87,4 +87,31 @@ test('adding a new correctly-named photo to the folder is picked up with no code
   const extended = buildPoseImageIndex([...files, { file: 'crow-pose', url: '/images/poses/crow-pose.jpg' }]);
   assert.equal(matchPoseImage({ name: 'Crow Pose' }, extended).file, 'crow-pose');
   assert.equal(matchPoseImage({ name: 'Mountain Pose' }, extended).file, 'mountain-pose');
+});
+
+test('optimizer output: every photo has WebP sizes, a tiny placeholder and real files on disk', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(DIR, 'optimized', 'manifest.json'), 'utf8'));
+  const merged = withOptimized(files, manifest);
+  for (const f of merged) {
+    assert.ok(f.srcSet && f.lqip && f.w > 0 && f.h > 0, `${f.file} missing optimised data`);
+    assert.ok(f.lqip.startsWith('data:image/webp;base64,') && f.lqip.length < 1500, `${f.file} placeholder too big`);
+    for (const part of f.srcSet.split(', ')) {
+      const url = part.split(' ')[0];
+      assert.ok(fs.existsSync(path.resolve(DIR, '../../..', 'public' + decodeURIComponent(url))), url);
+    }
+  }
+});
+
+test('no pose photo is larger than 600 KB (the originals used to be up to 7 MB) and every card size is small', () => {
+  for (const f of files) {
+    const size = fs.statSync(path.join(DIR, decodeURIComponent(f.url.split('/').pop()))).size;
+    assert.ok(size <= 600 * 1024, `${f.file} is ${Math.round(size / 1024)} KB`);
+  }
+  const smallest = fs.readdirSync(path.join(DIR, 'optimized')).filter((n) => /-320\.webp$/.test(n));
+  assert.ok(smallest.length >= files.length);
+  for (const n of smallest) assert.ok(fs.statSync(path.join(DIR, 'optimized', n)).size < 25 * 1024, n);
+});
+
+test('withOptimized leaves photos without a manifest entry untouched', () => {
+  assert.deepEqual(withOptimized([{ file: 'x', url: '/x.jpg' }], {}), [{ file: 'x', url: '/x.jpg' }]);
 });

@@ -70,23 +70,15 @@ function Header() {
     >
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4 lg:h-18">
-          {/* Brand: icon mark + live text sets its own size per breakpoint,
-              so it stays crisp and never gets oversized the way scaling a
-              single flattened logo image would. */}
+          {/* Brand: the official mark + wordmark artwork as one lockup, sized per breakpoint
+              (32px mark on phones, 40px from sm up) so the logo never looks oversized or off-centre. */}
           <Link
             to="/"
             aria-label="Yogara home"
-            className="flex shrink-0 items-center gap-2 rounded-lg sm:gap-2.5"
+            className="flex h-11 shrink-0 items-center rounded-lg"
           >
-            <YogaraLogo variant="icon" size={34} tone={overHero ? 'dark' : 'auto'} className="sm:hidden" />
-            <YogaraLogo variant="icon" size={42} tone={overHero ? 'dark' : 'auto'} className="hidden sm:block" />
-            <span
-              className={`heading-display text-lg font-semibold leading-none tracking-tight sm:text-xl ${
-                overHero ? 'text-white' : 'text-body'
-              }`}
-            >
-              Yogara
-            </span>
+            <YogaraLogo variant="horizontal" size={32} tone={overHero ? 'dark' : 'auto'} className="sm:hidden" />
+            <YogaraLogo variant="horizontal" size={40} tone={overHero ? 'dark' : 'auto'} className="hidden sm:inline-flex" />
           </Link>
 
           <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
@@ -131,7 +123,7 @@ function Header() {
 
             {/* Visible from small screens up (it used to be hidden below lg). */}
             {signedIn && (
-              <Button size="sm" icon={ArrowRight} iconPosition="right" onClick={goToDashboard} className="hidden sm:inline-flex">
+              <Button size="sm" icon={ArrowRight} iconPosition="right" onClick={goToDashboard} className="hidden shrink-0 sm:inline-flex">
                 Dashboard
               </Button>
             )}
@@ -200,7 +192,9 @@ function Header() {
                 </NavLink>
               ))}
 
-              <div className="space-y-2 border-t border-app pt-4">
+              {/* The header already shows a Dashboard button from `sm` up, so the drawer only offers
+                  one below `sm`. (Both used to be visible between 640px and 1023px.) */}
+              <div className={`space-y-2 border-t border-app pt-4 ${signedIn ? 'sm:hidden' : ''}`}>
                 {signedIn ? (
                   <Button fullWidth onClick={() => { setOpen(false); goToDashboard(); }}>
                     Dashboard
@@ -293,10 +287,7 @@ function Footer() {
           {/* Brand column */}
           <div className="max-w-sm">
             <Link to="/" className="inline-flex items-center gap-2.5">
-              <YogaraLogo variant="icon" size={34} tone="dark" />
-              <span className="heading-display text-xl font-semibold leading-none tracking-tight text-white">
-                Yogara
-              </span>
+              <YogaraLogo variant="horizontal" size={38} tone="dark" />
             </Link>
             <p className="mt-4 text-sm leading-relaxed text-dark-400">
               An adaptive yoga companion that builds every practice around how you feel today — your

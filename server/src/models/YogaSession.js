@@ -29,10 +29,11 @@ const sessionExerciseSchema = new mongoose.Schema({
     enum: ['warmup', 'main', 'rest', 'cooldown'],
     default: 'main',
   },
-  // For poses practised on both sides.
+  // 'both' = one entry covering right then left (the time is split evenly);
+  // 'right' / 'left' are only found on sessions saved before that change.
   side: {
     type: String,
-    enum: ['right', 'left', ''],
+    enum: ['right', 'left', 'both', ''],
     default: '',
   },
   round: { type: Number, default: 1 },

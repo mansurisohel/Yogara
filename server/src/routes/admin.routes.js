@@ -3,6 +3,7 @@ import { protect, authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import User from '../models/User.js';
 import YogaPose from '../models/YogaPose.js';
+import { invalidatePoseCache } from '../services/poseCache.js';
 import YogaSession from '../models/YogaSession.js';
 import Challenge from '../models/Challenge.js';
 import JourneyLocation from '../models/JourneyLocation.js';
@@ -71,17 +72,20 @@ router.put('/users/:id/role', asyncHandler(async (req, res) => {
 // Pose management
 router.post('/poses', asyncHandler(async (req, res) => {
   const pose = await YogaPose.create(req.body);
+  invalidatePoseCache();
   res.status(201).json({ success: true, data: pose });
 }));
 
 router.put('/poses/:id', asyncHandler(async (req, res) => {
   const pose = await YogaPose.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   if (!pose) return res.status(404).json({ success: false, message: 'Pose not found' });
+  invalidatePoseCache();
   res.json({ success: true, data: pose });
 }));
 
 router.delete('/poses/:id', asyncHandler(async (req, res) => {
   await YogaPose.findByIdAndUpdate(req.params.id, { isActive: false });
+  invalidatePoseCache();
   res.json({ success: true, message: 'Pose deactivated' });
 }));
 

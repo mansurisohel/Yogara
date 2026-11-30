@@ -41,12 +41,7 @@ export default function AdminLayout() {
           <div className="flex h-16 items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Link to="/" aria-label="Yogara home" className="rounded-lg">
-                <span className="flex items-center gap-2">
-                  <YogaraLogo variant="icon" size={30} />
-                  <span className="heading-display text-base font-semibold leading-none tracking-tight text-body">
-                    Yogara
-                  </span>
-                </span>
+                <YogaraLogo variant="horizontal" size={32} />
               </Link>
               <span className="shrink-0 rounded-md bg-accent-100 px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-accent-800 dark:bg-accent-500/15 dark:text-accent-200">
                 Admin

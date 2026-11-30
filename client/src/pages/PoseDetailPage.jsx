@@ -6,6 +6,7 @@ import {
   ChevronRight, Layers, Info, Bookmark,
 } from 'lucide-react';
 import api from '../services/api';
+import { loadPoses } from '../services/poseApi';
 import ImageWithFallback from '../components/media/ImageWithFallback';
 import VideoPlayer from '../components/media/VideoPlayer';
 import YogaPoseCard, { DifficultyBadge } from '../components/media/YogaPoseCard';
@@ -13,7 +14,7 @@ import YogaBackground from '../components/ui/YogaBackground';
 import Spinner from '../components/ui/Spinner';
 import ErrorState from '../components/ui/ErrorState';
 import Button from '../components/ui/Button';
-import { getPoseImage, getPoseImagePosition } from '../utils/imageMap';
+import { getPoseImage, poseImageProps } from '../utils/imageMap';
 
 function Panel({ icon: Icon, title, tone = 'default', children, className = '' }) {
   const tones = {
@@ -58,9 +59,10 @@ export default function PoseDetailPage() {
       const current = data.data;
       setPose(current);
 
-      const { data: all } = await api.get('/api/yoga/poses');
+      // Related poses only need card fields; this list is cached and shared with the library page.
+      const all = await loadPoses('card').catch(() => []);
       setRelated(
-        (all.data || [])
+        all
           .filter(
             (p) =>
               p._id !== id &&
@@ -114,23 +116,13 @@ export default function PoseDetailPage() {
           >
             <figure className="relative isolate overflow-hidden rounded-3xl border border-app shadow-app">
               <div className="relative aspect-[4/5] w-full sm:aspect-square lg:aspect-[4/5]">
-                {/* Ambient fill so the contained image never sits on a flat slab */}
+                {/* One request: the blurred backdrop is the photo's tiny preview, not a second download. */}
                 <ImageWithFallback
-                  src={getPoseImage(pose)}
-                  alt=""
-                  fit="cover"
-                  position={getPoseImagePosition(pose)}
-                  className="absolute inset-0 h-full w-full scale-110 blur-2xl"
-                  imgClassName="opacity-45 dark:opacity-25"
-                />
-                <span className="absolute inset-0 bg-surface-50/55 dark:bg-dark-950/65" aria-hidden="true" />
-
-                <ImageWithFallback
-                  src={getPoseImage(pose)}
+                  {...poseImageProps(pose)}
                   alt={`${pose.name} demonstrated in full`}
                   fit="contain"
                   eager
-                  className="absolute inset-0 h-full w-full !bg-transparent"
+                  className="absolute inset-0 h-full w-full"
                   sizes="(max-width: 1024px) 100vw, 50vw"
                 />
               </div>

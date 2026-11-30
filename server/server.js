@@ -9,6 +9,7 @@ import { env } from './src/config/env.js';
 import { connectDB, disconnectDB } from './src/config/db.js';
 import { errorHandler, notFound } from './src/middleware/errorHandler.js';
 import { apiLimiter, aiLimiter } from './src/middleware/rateLimiter.js';
+import { compress } from './src/middleware/compress.js';
 import { ensureReferenceData } from './src/seed/seedData.js';
 
 // Route imports
@@ -44,6 +45,8 @@ if (env.TRUST_PROXY) {
 
 // Security middleware
 app.use(helmet());
+// gzip JSON/text responses (large lists such as the pose library shrink ~85%)
+app.use(compress());
 
 // CORS: allow every origin in CLIENT_URL (comma-separated). Requests with no
 // Origin header (curl, health checks, server-to-server) are allowed.

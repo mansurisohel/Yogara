@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, ArrowUpRight, Bookmark } from 'lucide-react';
 import ImageWithFallback from './ImageWithFallback';
-import { getPoseImage, getPoseImagePosition } from '../../utils/imageMap';
+import { poseImageProps } from '../../utils/imageMap';
 import { useFavoritePoses } from '../../hooks/useFavoritePoses';
 
 export const difficultyStyles = {
@@ -56,14 +56,17 @@ export default function YogaPoseCard({ pose, linkTo, compact = false, className 
     >
       {/* Photo */}
       <div className="relative overflow-hidden">
+        {/* The photos are 3:4 portraits, so the frame is 3:4 too: nothing is cropped. Frames that
+            don't match the photo's shape (compact cards, landscape photos) show the whole pose on a
+            blurred backdrop instead of cutting it off. */}
         <ImageWithFallback
-          src={getPoseImage(pose)}
+          {...poseImageProps(pose)}
           alt=""
-          fit="cover"
-          position={getPoseImagePosition(pose)}
-          className={compact ? 'aspect-[4/3] w-full' : 'aspect-[4/5] w-full'}
-          imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.06]"
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          fit="adaptive"
+          frameRatio={compact ? 4 / 3 : 3 / 4}
+          className={compact ? 'aspect-[4/3] w-full' : 'aspect-[3/4] w-full'}
+          imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         />
 
         {/* Bottom scrim keeps the badge legible on any photo */}
@@ -88,7 +91,7 @@ export default function YogaPoseCard({ pose, linkTo, compact = false, className 
       {/* Text */}
       <div className={`flex min-w-0 flex-1 flex-col ${compact ? 'p-3.5' : 'p-3 sm:p-5'}`}>
         <h3 className={`font-semibold leading-snug text-body transition-colors group-hover:text-primary-700 dark:group-hover:text-primary-300 ${compact ? 'text-sm' : 'text-sm sm:text-base'}`}>
-          <Link to={href} className="outline-none after:absolute after:inset-0 after:content-['']">
+          <Link to={href} className="line-clamp-2 outline-none after:absolute after:inset-0 after:content-['']">
             {pose.name}
           </Link>
         </h3>
@@ -119,7 +122,7 @@ export default function YogaPoseCard({ pose, linkTo, compact = false, className 
           onClick={handleBookmark}
           aria-pressed={saved}
           aria-label={saved ? `Remove ${pose.name} from saved poses` : `Save ${pose.name}`}
-          className="absolute right-2 top-2 z-10 flex h-9 w-9 sm:right-3 sm:top-3 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-all duration-200 hover:scale-110 active:scale-95 dark:bg-dark-900/90"
+          className="absolute right-1.5 top-1.5 z-10 flex h-9 w-9 sm:right-3 sm:top-3 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-all duration-200 hover:scale-110 active:scale-95 dark:bg-dark-900/90"
         >
           <Bookmark
             className={`h-4 w-4 transition-colors ${

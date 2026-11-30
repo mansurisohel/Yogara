@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, BarChart3, MessageCircle, Map, Trophy,
-  Clock, User, LogOut, Menu, X, ChevronLeft, MoreHorizontal, BookOpen, Sparkles,
+  Clock, User, LogOut, Menu, X, ChevronLeft, BookOpen, Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import ThemeToggle from '../components/ui/ThemeToggle';
@@ -25,35 +25,16 @@ const navItems = [
   { path: '/profile', label: 'Profile', short: 'Profile', icon: User },
 ];
 
-// The four that live in the mobile tab bar; the rest go in the "More" sheet.
-const primaryMobile = navItems.slice(0, 4);
-const secondaryMobile = navItems.slice(4);
+// Phones: the bottom bar holds the five things people use every day. Everything else
+// (Challenges, Time Capsule, the Yoga Library) lives in the small menu behind the top-bar
+// button, so nothing is listed twice and the bar never needs a "More" tab.
+const MOBILE_TAB_PATHS = ['/dashboard', '/journey', '/assistant', '/progress', '/profile'];
+const primaryMobile = MOBILE_TAB_PATHS.map((p) => navItems.find((i) => i.path === p));
+const secondaryMobile = navItems.filter((i) => !MOBILE_TAB_PATHS.includes(i.path));
+// Public-site sections that are useful from inside the app.
+const menuExtras = [{ path: '/yoga', label: 'Yoga Library', icon: BookOpen }];
 
 const STORAGE_KEY = 'yogara_sidebar_collapsed';
-
-function UserChip({ collapsed }) {
-  const { user } = useAuth();
-  const initial = user?.name?.trim()?.[0]?.toUpperCase() || 'Y';
-
-  return (
-    <Link
-      to="/profile"
-      className={`flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-surface-100 dark:hover:bg-dark-800 ${
-        collapsed ? 'justify-center' : ''
-      }`}
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-600 text-sm font-semibold text-white dark:bg-primary-300 dark:text-dark-950">
-        {initial}
-      </span>
-      {!collapsed && (
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-body">{user?.name || 'Yogi'}</span>
-          <span className="block truncate text-xs text-subtle">{user?.email}</span>
-        </span>
-      )}
-    </Link>
-  );
-}
 
 /* ---------------------------------- Sidebar ------------------------------ */
 function Sidebar({ collapsed, setCollapsed }) {
@@ -66,14 +47,7 @@ function Sidebar({ collapsed, setCollapsed }) {
     >
       <div className="flex h-18 shrink-0 items-center justify-between gap-2 border-b border-app px-4">
         <Link to="/" aria-label="Yogara home" className="min-w-0 rounded-lg">
-          <span className="flex items-center gap-2">
-            <YogaraLogo variant="icon" size={collapsed ? 30 : 34} />
-            {!collapsed && (
-              <span className="heading-display text-lg font-semibold leading-none tracking-tight text-body">
-                Yogara
-              </span>
-            )}
-          </span>
+          {collapsed ? <YogaraLogo variant="icon" size={30} /> : <YogaraLogo variant="horizontal" size={36} />}
         </Link>
         {!collapsed && (
           <button
@@ -153,7 +127,8 @@ const titleFor = (pathname) => {
 function AppHeader({ pathname }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   return (
-    <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-app px-6 glass lg:flex xl:px-8">
+    <header className="sticky top-0 z-30 hidden h-16 border-b border-app glass lg:block">
+      <div className="mx-auto flex h-full w-full max-w-6xl items-center justify-between gap-4 px-8">
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold leading-tight text-body">{titleFor(pathname)}</p>
         <p className="truncate text-xs leading-tight text-subtle">{today}</p>
@@ -171,30 +146,34 @@ function AppHeader({ pathname }) {
         <span className="mx-1 h-6 w-px bg-surface-300 dark:bg-dark-600" aria-hidden="true" />
         <UserMenu />
       </div>
+      </div>
     </header>
   );
 }
 
 /* --------------------------------- Top bar ------------------------------- */
-function TopBar({ onOpenMore }) {
+function TopBar({ onOpenMore, menuActive }) {
   return (
     <header className="sticky top-0 z-20 border-b border-app glass lg:hidden">
-      <div className="flex h-14 items-center justify-between gap-3 px-4">
-        <Link to="/" aria-label="Yogara home" className="rounded-lg">
-          <span className="flex items-center gap-2">
-            <YogaraLogo variant="icon" size={30} />
-            <span className="heading-display text-base font-semibold leading-none tracking-tight text-body">
-              Yogara
-            </span>
-          </span>
+      {/* Same width and side padding as the page content below, so the logo lines up with the
+          heading and the last icon with the right edge of the cards. */}
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+        <Link to="/" aria-label="Yogara home" className="flex h-10 shrink-0 items-center rounded-lg">
+          <YogaraLogo variant="horizontal" size={34} className="sm:hidden" />
+          <YogaraLogo variant="horizontal" size={38} className="hidden sm:inline-flex" />
         </Link>
-        <div className="flex items-center gap-0.5">
+        {/* Three equal 40px targets, 4px apart; -mr-2.5 pulls the last icon's glyph (not its hover
+            box) onto the content's right edge. */}
+        <div className="-mr-2.5 flex shrink-0 items-center gap-1">
           <ThemeToggle />
           <NotificationBell />
           <button
             onClick={onOpenMore}
             aria-label="Open menu"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-body transition-colors hover:bg-surface-200/70 dark:hover:bg-dark-700/70"
+            aria-haspopup="dialog"
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors hover:bg-surface-200/70 dark:hover:bg-dark-700/70 ${
+              menuActive ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-primary-200' : 'text-muted hover:text-body'
+            }`}
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -205,57 +184,46 @@ function TopBar({ onOpenMore }) {
 }
 
 /* ------------------------------ Mobile tab bar --------------------------- */
-function MobileTabBar({ onOpenMore, moreActive }) {
+function MobileTabBar() {
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-30 border-t border-app safe-area-inset lg:hidden"
       style={{ backgroundColor: 'var(--app-panel)' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-5">
+      <div className="mx-auto grid max-w-lg grid-cols-5">
         {primaryMobile.map(({ path, short, icon: Icon }) => (
           <NavLink
             key={path}
             to={path}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-1 py-2.5 text-[0.625rem] font-medium transition-colors ${
-                isActive ? 'text-primary-700 dark:text-primary-300' : 'text-subtle'
+              `relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[0.6875rem] font-medium leading-none transition-colors ${
+                isActive ? 'text-primary-700 dark:text-primary-300' : 'text-subtle active:text-body'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <span className="relative">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                  {isActive && (
-                    <motion.span
-                      layoutId="tab-dot"
-                      className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-accent-500"
-                    />
-                  )}
-                </span>
-                <span className="truncate px-1">{short}</span>
+                {isActive && (
+                  <motion.span
+                    layoutId="tab-indicator"
+                    className="absolute inset-x-4 top-0 h-0.5 rounded-b-full bg-primary-600 dark:bg-primary-300"
+                    transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                  />
+                )}
+                <Icon className="h-[1.375rem] w-[1.375rem]" aria-hidden="true" />
+                <span className="max-w-full truncate">{short}</span>
               </>
             )}
           </NavLink>
         ))}
-
-        <button
-          onClick={onOpenMore}
-          className={`flex flex-col items-center gap-1 py-2.5 text-[0.625rem] font-medium transition-colors ${
-            moreActive ? 'text-primary-700 dark:text-primary-300' : 'text-subtle'
-          }`}
-        >
-          <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-          <span>More</span>
-        </button>
       </div>
     </nav>
   );
 }
 
-/* -------------------------------- More sheet ----------------------------- */
-function MoreSheet({ open, onClose }) {
+/* -------------------------------- Menu sheet ----------------------------- */
+function MenuSheet({ open, onClose }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
@@ -266,10 +234,19 @@ function MoreSheet({ open, onClose }) {
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  const links = [...secondaryMobile, ...menuExtras];
+
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -278,47 +255,46 @@ function MoreSheet({ open, onClose }) {
             className="absolute inset-0 bg-dark-950/55 backdrop-blur-sm"
           />
 
+          {/* A short sheet: just the extras and Log out — the five main sections are already in the bottom bar. */}
           <motion.div
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 340, damping: 34 }}
-            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-3xl border-t border-app safe-area-inset"
+            className="absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto rounded-t-3xl border-t border-app pb-[max(0.75rem,env(safe-area-inset-bottom))]"
             style={{ backgroundColor: 'var(--app-panel)' }}
           >
-            <div className="sticky top-0 flex items-center justify-between border-b border-app px-5 py-4" style={{ backgroundColor: 'var(--app-panel)' }}>
-              <h2 className="text-base font-semibold text-body">Menu</h2>
+            <div className="flex items-center justify-between px-5 pb-1 pt-4">
+              <h2 className="text-base font-semibold text-body">More</h2>
               <button
                 onClick={onClose}
                 aria-label="Close menu"
-                className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-100 hover:text-body dark:hover:bg-dark-800"
+                className="-mr-1.5 rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-100 hover:text-body dark:hover:bg-dark-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="px-3 py-3">
-              <UserChip />
-            </div>
-
-            <nav className="space-y-1 px-3 pb-3">
-              {navItems.map(({ path, label, icon: Icon }) => (
+            <nav className="space-y-0.5 px-3 pb-2 pt-1">
+              {links.map(({ path, label, icon: Icon }) => (
                 <NavLink
                   key={path}
                   to={path}
                   onClick={onClose}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors ${
+                    `flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-primary-200'
-                        : 'text-muted hover:bg-surface-100 dark:hover:bg-dark-800'
+                        : 'text-body hover:bg-surface-100 dark:hover:bg-dark-800'
                     }`
                   }
                 >
-                  <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <Icon className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
                   <span className="truncate">{label}</span>
                 </NavLink>
               ))}
+
+              <div className="my-1.5 h-px bg-surface-200 dark:bg-dark-700" aria-hidden="true" />
 
               <button
                 onClick={async () => {
@@ -326,7 +302,7 @@ function MoreSheet({ open, onClose }) {
                   await logout();
                   navigate('/');
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
               >
                 <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
                 Log out
@@ -349,6 +325,7 @@ export default function DashboardLayout() {
     }
   });
   const [moreOpen, setMoreOpen] = useState(false);
+  const closeMenu = useCallback(() => setMoreOpen(false), []);
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -364,16 +341,16 @@ export default function DashboardLayout() {
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  const moreActive = secondaryMobile.some((i) => pathname.startsWith(i.path));
+  const menuActive = [...secondaryMobile, ...menuExtras].some((i) => pathname === i.path || pathname.startsWith(`${i.path}/`));
 
   return (
     <div className="min-h-dvh surface-page">
       <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
-      <TopBar onOpenMore={() => setMoreOpen(true)} />
+      <TopBar onOpenMore={() => setMoreOpen(true)} menuActive={menuActive} />
 
       <div className={`transition-[margin] duration-300 ${collapsed ? 'lg:ml-20' : 'lg:ml-64'}`}>
         <AppHeader pathname={pathname} />
-        <main className="pb-24 lg:pb-0">
+        <main className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
           <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
             <Outlet />
           </div>
@@ -382,8 +359,8 @@ export default function DashboardLayout() {
 
       <NotificationToasts />
 
-      <MobileTabBar onOpenMore={() => setMoreOpen(true)} moreActive={moreActive} />
-      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} />
+      <MobileTabBar />
+      <MenuSheet open={moreOpen} onClose={closeMenu} />
     </div>
   );
 }

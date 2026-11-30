@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { buildHeatmap, monthLabels } from '../../utils/journeyUi';
 import { timeAgo, formatMinutes } from '../../utils/time';
+import BadgeIcon from '../ui/BadgeIcon';
 
 const MILESTONE_ICONS = { sprout: Sprout, footprints: Footprints, target: Target, award: Award, trophy: Trophy, crown: Crown, flame: Flame, timer: Timer };
 const CELL = ['bg-surface-200 dark:bg-dark-700', 'bg-primary-200 dark:bg-primary-900', 'bg-primary-300 dark:bg-primary-700', 'bg-primary-500 dark:bg-primary-500', 'bg-primary-700 dark:bg-primary-300'];
@@ -137,8 +138,8 @@ export function Badges({ badges }) {
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {badges.map((b) => (
           <li key={b._id} className={`flex flex-col items-center rounded-xl border p-4 text-center ${b.earned ? 'border-accent-200 bg-accent-50/60 dark:border-accent-500/30 dark:bg-accent-500/10' : 'border-app'}`}>
-            <span className={`flex h-14 w-14 items-center justify-center rounded-2xl text-2xl ${b.earned ? 'bg-accent-100 dark:bg-accent-500/20' : 'bg-surface-200 grayscale dark:bg-dark-700'}`}>
-              {b.earned ? <span aria-hidden="true">{b.icon || '🏅'}</span> : <Lock className="h-5 w-5 text-subtle" aria-hidden="true" />}
+            <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${b.earned ? 'bg-accent-100 text-accent-700 dark:bg-accent-500/20 dark:text-accent-300' : 'bg-surface-200 dark:bg-dark-700'}`}>
+              {b.earned ? <BadgeIcon name={b.icon} className="h-7 w-7" /> : <Lock className="h-5 w-5 text-subtle" aria-hidden="true" />}
             </span>
             <p className={`mt-2.5 text-sm font-semibold ${b.earned ? 'text-body' : 'text-muted'}`}>{b.name}</p>
             <p className="mt-0.5 text-xs leading-snug text-subtle">{b.description}</p>

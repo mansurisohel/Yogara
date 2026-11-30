@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import BadgeIcon from '../components/ui/BadgeIcon';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Play, Flame, Calendar, MessageCircle, ChevronRight, Clock,
   Sparkles, TrendingUp, BarChart3, Map, Trophy, AlertCircle,
-  Award, Target, Lock, Sun, Footprints, Wind,
-} from 'lucide-react';
+  Lock, Sun, } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import api, { errorMessage } from '../services/api';
 import Button from '../components/ui/Button';
@@ -29,6 +29,8 @@ const GOALS = [
 ];
 
 const TIMES = [5, 10, 15, 20, 30, 45, 60];
+/** Mirrors the server: 7 poses up to 10 min, 8 up to 20 min, 9 beyond (never more than 9). */
+const poseCountFor = (minutes) => (minutes <= 10 ? 7 : minutes <= 20 ? 8 : 9);
 
 const ENVIRONMENTS = [
   ['home', 'Home'], ['office', 'Office'], ['studio', 'Studio'],
@@ -198,7 +200,6 @@ function JourneyProgressCard() {
 }
 
 /** Achievements preview — the real badges from the server (same data as the Journey page). */
-const BADGE_ICONS = { footprints: Footprints, flame: Flame, award: Award, map: Map, trophy: Trophy, star: Sparkles, wind: Wind, target: Target };
 
 function AchievementsCard() {
   const [badges, setBadges] = useState(null);
@@ -223,7 +224,6 @@ function AchievementsCard() {
       </div>
       <div className="grid grid-cols-4 gap-2">
         {shown.map(({ _id, icon, name, description, earned }) => {
-          const Icon = BADGE_ICONS[icon] || Award;
           return (
             <div key={_id} className="flex flex-col items-center gap-1.5 text-center" title={description}>
               <span className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
@@ -231,7 +231,7 @@ function AchievementsCard() {
                   ? 'bg-accent-100 text-accent-700 dark:bg-accent-500/15 dark:text-accent-300'
                   : 'bg-surface-100 text-surface-400 dark:bg-dark-800 dark:text-dark-500'
               }`}>
-                {earned ? <Icon className="h-5 w-5" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
+                {earned ? <BadgeIcon name={icon} className="h-5 w-5" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
               </span>
               <span className={`text-[0.6rem] font-medium leading-tight ${earned ? 'text-body' : 'text-subtle'}`}>
                 {name}
@@ -446,7 +446,7 @@ export default function DashboardPage() {
                 className={selectClass}
                 style={chevronBg}
               >
-                {TIMES.map((t) => <option key={t} value={t}>{t} minutes</option>)}
+                {TIMES.map((t) => <option key={t} value={t}>{t} minutes · {poseCountFor(t)} poses</option>)}
               </select>
             </div>
 

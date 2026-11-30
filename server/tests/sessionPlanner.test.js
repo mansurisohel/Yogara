@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planSession, fitDurations, phaseBudgets, plannerStats, targetHold, relaxationLength } from '../src/services/sessionPlanner.js';
+import {
+  planSession, fitDurations, plannerStats, relaxationLength, phaseLayout, poseCountFor, validatePlan, MIN_POSES, MAX_POSES,
+} from '../src/services/sessionPlanner.js';
 import { POSES, mulberry32 } from './helpers/poses.js';
 
 const byId = new Map(POSES.map((p) => [p._id, p]));
+const slugOf = (e) => byId.get(e.pose).slug;
 const DURATIONS = [5, 10, 15, 20, 30, 45, 60];
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
 const INTENSITIES = ['gentle', 'moderate', 'intense'];
@@ -18,99 +21,185 @@ function plan(over = {}, seed = 1) {
   });
 }
 
-test('library has the expected size (guards the fixtures)', () => assert.equal(POSES.length, 31));
-
-test('total duration equals the requested minutes EXACTLY for every combination', () => {
+/** Every combination the app can send: the generator must hold its rules for ALL of them. */
+function forEveryCombination(fn) {
   let n = 0;
   for (const minutes of DURATIONS) for (const level of LEVELS) for (const intensity of INTENSITIES)
-    for (const environment of ENVS) for (const goal of GOALS) {
-      const r = plan({ minutes, level, intensity, environment, goal }, n++);
-      assert.equal(r.totalSeconds, minutes * 60, `${minutes}m ${level} ${intensity} ${environment} ${goal}: got ${r.totalSeconds}`);
-      assert.equal(r.exercises.reduce((a, e) => a + e.duration, 0), minutes * 60);
-    }
+    for (const environment of ENVS) for (const goal of GOALS) fn(plan({ minutes, level, intensity, environment, goal }, n++), { minutes, level, intensity, environment, goal });
+  return n;
+}
+
+test('library has the expected size (guards the fixtures)', () => assert.equal(POSES.length, 31));
+
+/* ------------------------- The pose-count rules ------------------------- */
+
+test('EVERY session has between 7 and 9 poses — never more than 9', () => {
+  const n = forEveryCombination((r, c) => {
+    const k = r.exercises.length;
+    assert.ok(k >= MIN_POSES && k <= MAX_POSES, `${JSON.stringify(c)}: ${k} poses`);
+    assert.equal(r.poseCount, k);
+  });
   assert.ok(n > 1500);
 });
 
-test('every hold is >= 30s, a multiple of 5s, and phases never go backwards', () => {
-  for (const minutes of DURATIONS) for (const level of LEVELS) for (const environment of ENVS) {
-    const r = plan({ minutes, level, environment, intensity: 'intense' });
+test('the pose count comes from the duration: 7 (<=10 min), 8 (<=20), 9 (longer)', () => {
+  for (const [m, want] of [[5, 7], [10, 7], [15, 8], [20, 8], [30, 9], [45, 9], [60, 9]]) {
+    assert.equal(poseCountFor(m), want);
+    assert.equal(plan({ minutes: m }).exercises.length, want, `${m} min`);
+  }
+  for (let m = 5; m <= 60; m++) assert.ok(poseCountFor(m) >= 7 && poseCountFor(m) <= 9);
+});
+
+test('no pose appears twice in one session (two-sided poses are ONE entry)', () => {
+  forEveryCombination((r, c) => {
+    const ids = r.exercises.map((e) => e.pose);
+    assert.equal(new Set(ids).size, ids.length, `duplicate pose in ${JSON.stringify(c)}: ${r.exercises.map(slugOf)}`);
+  });
+});
+
+test('phase layouts always add up to a count inside 7..9', () => {
+  for (let count = 7; count <= 9; count++) for (const calm of [true, false]) {
+    const l = phaseLayout(count, { calm });
+    assert.equal(l.warmup + l.main + l.cooldown, count);
+    assert.ok(l.warmup >= 2 && l.main >= 3 && l.cooldown >= 2, JSON.stringify(l));
+  }
+});
+
+test('even an unusually generous pose pool (many extra poses) never pushes a session past 9', () => {
+  const extra = Array.from({ length: 60 }, (_, i) => ({ ...POSES[i % POSES.length], _id: `x${i}`, slug: `x${i}`, name: `Extra ${i}` }));
+  for (const minutes of DURATIONS) {
+    const r = plan({ poses: [...POSES, ...extra], minutes, level: 'advanced', intensity: 'intense' }, minutes);
+    assert.ok(r.exercises.length <= 9 && r.exercises.length >= 7, `${minutes}: ${r.exercises.length}`);
+  }
+});
+
+test('a tiny library yields a SHORTER plan instead of repeating poses (and never throws)', () => {
+  const tiny = POSES.filter((p) => ['mountain-pose', 'childs-pose', 'corpse-pose', 'seated-meditation', 'cobra-pose'].includes(p.slug));
+  for (const minutes of DURATIONS) {
+    const r = plan({ poses: tiny, minutes });
+    assert.ok(r.exercises.length >= 1 && r.exercises.length <= tiny.length);
+    assert.equal(new Set(r.exercises.map((e) => e.pose)).size, r.exercises.length);
+    assert.equal(r.totalSeconds, minutes * 60);
+  }
+  assert.deepEqual(planSession({ poses: [], minutes: 10, level: 'beginner' }).exercises, []);
+});
+
+/* --------------------------- Duration is respected --------------------------- */
+
+test('total duration equals the requested minutes EXACTLY for every combination', () => {
+  forEveryCombination((r, c) => {
+    assert.equal(r.totalSeconds, c.minutes * 60, `${JSON.stringify(c)}: got ${r.totalSeconds}`);
+    assert.equal(r.exercises.reduce((a, e) => a + e.duration, 0), c.minutes * 60);
+  });
+});
+
+test('the last-resort duration correction never fires (the fit lands exactly on its own)', () => {
+  assert.equal(plannerStats.safetyCorrections, 0);
+});
+
+test('every pose gets at least 30 s per side, in 5 s steps; phases never go backwards', () => {
+  forEveryCombination((r, c) => {
     let prev = 0;
     for (const e of r.exercises) {
-      assert.ok(e.duration >= 30, `short hold ${e.duration} (${minutes}m ${level} ${environment})`);
-      assert.equal(e.duration % 5, 0, `non-5s hold ${e.duration}`);
+      const perSide = e.side === 'both' ? e.duration / 2 : e.duration;
+      assert.ok(perSide >= 30, `short hold ${perSide} (${JSON.stringify(c)})`);
+      assert.equal(perSide % 5, 0, `${perSide} is not a multiple of 5`);
       assert.ok(PHASE_ORDER[e.phase] >= prev, `phase order broke at ${e.phase}`);
       prev = PHASE_ORDER[e.phase];
     }
-  }
+  });
 });
 
-test('sessions have a warm-up, main practice and cooldown (>=10 min), with order indexes 0..n-1', () => {
-  for (const minutes of [10, 15, 20, 30, 45, 60]) for (const level of LEVELS) {
-    const r = plan({ minutes, level });
+test('left and right always get identical time: two-sided durations split into whole 5 s halves', () => {
+  forEveryCombination((r) => r.exercises.forEach((e) => { if (e.side === 'both') assert.equal((e.duration / 2) % 5, 0); }));
+});
+
+test('order indexes run 0..n-1 and only warm-up / main / rest / cooldown phases are used', () => {
+  forEveryCombination((r) => r.exercises.forEach((e, i) => {
+    assert.equal(e.order, i);
+    assert.ok(e.phase in PHASE_ORDER);
+    assert.ok(['', 'both'].includes(e.side));
+    assert.ok(e.instructions.length > 0);
+  }));
+});
+
+test('sessions open with a warm-up, have a main practice and end with a cooldown', () => {
+  forEveryCombination((r, c) => {
     const phases = r.phases.map((p) => p.key);
-    assert.ok(phases.includes('warmup') && phases.includes('main') && phases.includes('cooldown'), `${minutes} ${level}: ${phases}`);
-    r.exercises.forEach((e, i) => assert.equal(e.order, i));
+    assert.ok(phases.includes('warmup') && phases.includes('main') && phases.includes('cooldown'), `${JSON.stringify(c)}: ${phases}`);
+    assert.equal(r.exercises[0].phase, 'warmup');
+    assert.equal(r.exercises.at(-1).phase, 'cooldown');
+  });
+});
+
+test('holds stay balanced: the longest non-final hold is at most ~3.5x the shortest', () => {
+  forEveryCombination((r, c) => {
+    const d = r.exercises.slice(0, -1).map((e) => (e.side === 'both' ? e.duration / 2 : e.duration));
+    assert.ok(Math.max(...d) / Math.min(...d) <= 3.6, `${JSON.stringify(c)}: ${Math.max(...d)} vs ${Math.min(...d)}`);
+  });
+});
+
+test('closing relaxation is ~10% of the session (min 30 s, max 5 min) and never the bulk of it', () => {
+  for (const minutes of DURATIONS) {
+    const last = plan({ minutes }).exercises.at(-1).duration;
+    assert.ok(last >= relaxationLength(minutes) && last <= minutes * 60 * 0.16 + 5, `${minutes}m: ${last}`);
   }
+  assert.equal(relaxationLength(10), 60);
+  assert.equal(relaxationLength(60), 300);
 });
 
-test('sessions of 15+ minutes include a breathing/rest reset; short ones do not', () => {
-  assert.ok(plan({ minutes: 20 }).phases.some((p) => p.key === 'rest'));
-  assert.ok(plan({ minutes: 60 }).exercises.filter((e) => e.phase === 'rest').length === 2);
-  assert.ok(!plan({ minutes: 10 }).phases.some((p) => p.key === 'rest'));
+test('a longer session means longer holds, not more poses', () => {
+  const avg = (r) => r.totalSeconds / r.exercises.length;
+  assert.ok(avg(plan({ minutes: 60 })) > avg(plan({ minutes: 30 })) && avg(plan({ minutes: 30 })) > avg(plan({ minutes: 10 })));
+  assert.ok(avg(plan({ minutes: 10 })) >= 60 * 0.75); // 10 min / 7 poses: comfortable holds
 });
 
-test('a 10-minute session fits in 10 minutes (the brief\'s example)', () => {
-  const r = plan({ minutes: 10 });
-  assert.equal(r.totalSeconds, 600);
-  assert.ok(r.exercises.length >= 8 && r.exercises.length <= 16, `unreasonable pose count ${r.exercises.length}`);
+test('long holds are coached with a breath count so they never feel like standing still', () => {
+  const r = plan({ minutes: 60 });
+  assert.ok(r.exercises.some((e) => /slow breaths/.test(e.instructions) || /seconds on the right/.test(e.instructions)));
 });
+
+/* ------------------------------- Structure -------------------------------- */
 
 test('beginner sessions only use beginner poses; advanced sessions can use harder ones', () => {
-  for (const minutes of DURATIONS) {
-    const r = plan({ minutes, level: 'beginner' });
-    for (const e of r.exercises) assert.equal(byId.get(e.pose).difficulty, 'beginner');
+  for (const minutes of DURATIONS) for (let s = 0; s < 4; s++) {
+    for (const e of plan({ minutes, level: 'beginner' }, s).exercises) assert.equal(byId.get(e.pose).difficulty, 'beginner');
   }
-  const hard = plan({ minutes: 30, level: 'advanced', intensity: 'intense', goal: 'strength' });
-  assert.ok(hard.exercises.some((e) => byId.get(e.pose).difficulty !== 'beginner'));
-  const inter = plan({ minutes: 30, level: 'intermediate' });
-  assert.ok(inter.exercises.every((e) => byId.get(e.pose).difficulty !== 'advanced'));
+  const hard = [...Array(8).keys()].map((s) => plan({ minutes: 30, level: 'advanced', intensity: 'intense', goal: 'strength' }, s));
+  assert.ok(hard.some((r) => r.exercises.some((e) => byId.get(e.pose).difficulty !== 'beginner')));
+  for (const e of plan({ minutes: 30, level: 'intermediate' }).exercises) assert.notEqual(byId.get(e.pose).difficulty, 'advanced');
 });
 
-test('higher levels hold poses longer than beginners', () => {
-  const avg = (r) => { const m = r.exercises.filter((e) => e.phase === 'main'); return m.reduce((a, e) => a + e.duration, 0) / m.length; };
-  const total = (lvl) => { let s = 0; for (let i = 0; i < 12; i++) s += avg(plan({ minutes: 20, level: lvl }, i)); return s / 12; };
-  assert.ok(total('advanced') > total('beginner'));
-});
-
-test('bilateral poses appear as a right then a left step, with mirrored cues', () => {
-  const r = plan({ minutes: 30, level: 'intermediate', goal: 'strength' });
-  const rights = r.exercises.filter((e) => e.side === 'right');
-  assert.ok(rights.length > 0);
-  for (const right of rights) {
-    const next = r.exercises[right.order + 1];
-    assert.equal(next.side, 'left');
-    assert.equal(next.pose, right.pose);
-  }
-  const w1r = r.exercises.find((e) => e.side === 'right' && byId.get(e.pose).slug === 'warrior-i');
-  const w1l = r.exercises.find((e) => e.side === 'left' && byId.get(e.pose).slug === 'warrior-i');
-  if (w1r && w1l) { assert.match(w1r.instructions, /right foot/i); assert.match(w1l.instructions, /left foot/i); }
+test('two-sided poses are a single entry marked "both", with a cue that explains the switch', () => {
+  const r = [...Array(10).keys()].map((s) => plan({ minutes: 30, level: 'intermediate', goal: 'strength' }, s)).find((x) => x.exercises.some((e) => e.side === 'both'));
+  assert.ok(r, 'expected at least one two-sided pose across seeds');
+  const e = r.exercises.find((x) => x.side === 'both');
+  assert.match(e.instructions, /on the right, then switch and repeat on the left/);
+  assert.ok(r.exercises.filter((x) => x.side === 'both').length <= 2);
 });
 
 test('sessions finish with a relaxation pose (Savasana) when lying down is possible', () => {
-  for (const minutes of DURATIONS) {
-    const r = plan({ minutes, environment: 'home' });
-    assert.equal(byId.get(r.exercises.at(-1).pose).slug, 'corpse-pose');
-  }
+  for (const minutes of DURATIONS) assert.equal(slugOf(plan({ minutes, environment: 'home' }).exercises.at(-1)), 'corpse-pose');
 });
 
 test('office sessions avoid lying-down and floor-inversion poses', () => {
-  for (const minutes of DURATIONS) {
-    const r = plan({ minutes, environment: 'office', level: 'advanced' });
-    for (const e of r.exercises) {
-      const p = byId.get(e.pose);
-      assert.ok(!p.categories.some((c) => ['supine', 'prone', 'inversion', 'arm_balance'].includes(c)), `${p.name} in office session`);
-    }
+  for (const minutes of DURATIONS) for (const e of plan({ minutes, environment: 'office', level: 'advanced' }).exercises) {
+    const p = byId.get(e.pose);
+    assert.ok(!p.categories.some((c) => ['supine', 'prone', 'inversion', 'arm_balance'].includes(c)), `${p.name} in office session`);
   }
+});
+
+test('20+ minute sessions get one Child\'s-pose rest in the middle of the main block; short ones do not', () => {
+  for (const minutes of [20, 30, 45, 60]) {
+    const r = plan({ minutes });
+    const rest = r.exercises.filter((e) => e.phase === 'rest');
+    assert.equal(rest.length, 1, `${minutes}m`);
+    assert.equal(slugOf(rest[0]), 'childs-pose');
+    const i = rest[0].order;
+    assert.equal(r.exercises[i - 1].phase, 'main');
+    assert.equal(r.exercises[i + 1].phase, 'main');
+  }
+  for (const minutes of [5, 10, 15]) assert.ok(!plan({ minutes }).phases.some((p) => p.key === 'rest'));
 });
 
 test('stress/relaxation sessions emphasise calming poses more than strength sessions', () => {
@@ -123,107 +212,49 @@ test('stress/relaxation sessions emphasise calming poses more than strength sess
   assert.ok(calm > strong * 1.3, `calm ${calm} vs strong ${strong}`);
 });
 
-test('long sessions repeat poses in rounds instead of coming up short', () => {
-  const r = plan({ minutes: 60, level: 'beginner' });
-  assert.equal(r.totalSeconds, 3600);
-  assert.ok(Math.max(...r.exercises.map((e) => e.round)) >= 2);
-  for (const e of r.exercises.filter((x) => x.phase === 'main')) assert.ok(e.duration <= Math.round((r.targetHold * 1.65) / 5) * 5, `beginner main hold ${e.duration}`);
+test('a session is a balanced practice: more than one kind of pose in the main block', () => {
+  for (const minutes of [10, 20, 30, 60]) for (let s = 0; s < 6; s++) {
+    const main = plan({ minutes, level: 'intermediate' }, s).exercises.filter((e) => e.phase === 'main').map((e) => byId.get(e.pose));
+    const families = new Set(main.map((p) => p.categories[0]));
+    assert.ok(families.size >= 2, `${minutes}m seed ${s}: ${[...families]}`);
+  }
 });
 
-test('an empty library yields an empty plan instead of throwing', () => {
-  const r = planSession({ poses: [], minutes: 10, level: 'beginner' });
-  assert.deepEqual(r.exercises, []);
+test('different seeds give different sessions (it is not a fixed routine)', () => {
+  const signature = (r) => r.exercises.map(slugOf).join('>');
+  const set = new Set([...Array(12).keys()].map((s) => signature(plan({ minutes: 30, level: 'intermediate' }, s))));
+  assert.ok(set.size > 3, `only ${set.size} distinct sessions`);
+});
+
+test('recently practised poses are used less often', () => {
+  const recent = POSES.filter((p) => p.difficulty === 'beginner').slice(0, 6).map((p) => p._id);
+  let withRecent = 0, without = 0;
+  for (let s = 0; s < 30; s++) {
+    withRecent += plan({ minutes: 20, recentPoseIds: recent }, s).exercises.filter((e) => recent.includes(e.pose)).length;
+    without += plan({ minutes: 20 }, s).exercises.filter((e) => recent.includes(e.pose)).length;
+  }
+  assert.ok(withRecent < without, `${withRecent} vs ${without}`);
 });
 
 test('fitDurations lands exactly, or reports impossibility', () => {
   const items = [{ hold: 30, min: 15, max: 60 }, { hold: 45, min: 15, max: 60 }, { hold: 20, min: 15, max: 60 }];
-  for (let b = 45; b <= 180; b += 5) {
-    const d = fitDurations(items, b);
-    assert.equal(d.reduce((a, x) => a + x, 0), b);
-  }
+  for (let b = 45; b <= 180; b += 5) assert.equal(fitDurations(items, b).reduce((a, x) => a + x, 0), b);
   assert.equal(fitDurations(items, 40), null);
   assert.equal(fitDurations(items, 200), null);
-});
-
-test('phase budgets always sum to the total', () => {
-  for (const m of DURATIONS) for (const intensity of INTENSITIES) for (const calm of [true, false]) {
-    const b = phaseBudgets(m, { intensity, calm });
-    assert.equal(b.warmup + b.main + b.cooldown, m * 60);
-    assert.ok(b.main > 0);
+  const both = [{ hold: 40, min: 30, max: 200, sides: 2 }, { hold: 40, min: 30, max: 200 }];
+  for (let b = 90; b <= 400; b += 10) {
+    const d = fitDurations(both, b);
+    assert.equal(d[0] * 2 + d[1], b);
   }
 });
 
-test('the last-resort duration correction never fires (phase budgets are met on their own)', () => {
-  assert.equal(plannerStats.safetyCorrections, 0);
-  assert.equal(plannerStats.widenedCaps, 0, JSON.stringify(plannerStats.widenedBy));
-});
-
-test('no pose is repeated across phases within the first round (warm-up/main/cooldown stay distinct)', () => {
-  for (const minutes of [10, 15, 20, 30]) for (const level of LEVELS) for (let seed = 0; seed < 6; seed++) {
-    const r = plan({ minutes, level, intensity: 'moderate' }, seed);
-    const seen = new Map();
-    for (const e of r.exercises) {
-      if (e.phase === 'rest' || e.round > 1) continue;
-      const prev = seen.get(e.pose);
-      if (prev && prev !== e.phase) assert.fail(`${byId.get(e.pose).name} in both ${prev} and ${e.phase} (${minutes}m ${level})`);
-      seen.set(e.pose, e.phase);
-    }
-  }
-});
-
-/* ---------------- Balance: the complaint behind the redesign ---------------- */
-
-const holdsExcludingFinal = (r) => r.exercises.slice(0, -1).map((e) => e.duration);
-
-test('10 minutes: no pose is rushed (<30s) and none drags on (>~1.5 min); the closing relaxation is ~1 min', () => {
-  for (const level of LEVELS) for (const intensity of INTENSITIES) for (let seed = 0; seed < 10; seed++) {
-    const r = plan({ minutes: 10, level, intensity }, seed);
-    const d = holdsExcludingFinal(r);
-    assert.ok(Math.min(...d) >= 30, `${level}/${intensity}: shortest ${Math.min(...d)}`);
-    assert.ok(Math.max(...d) <= 100, `${level}/${intensity}: longest ${Math.max(...d)}`);
-    assert.ok(r.exercises.at(-1).duration <= 90, `relaxation ${r.exercises.at(-1).duration}`);
-  }
-});
-
-test('holds stay balanced at EVERY duration: bounded by the target hold, longest/shortest within 3.2x (short sessions)', () => {
-  for (const minutes of DURATIONS) for (const level of LEVELS) for (const environment of ['home', 'office']) for (let seed = 0; seed < 4; seed++) {
-    const r = plan({ minutes, level, environment, intensity: 'moderate' }, seed);
-    const H = r.targetHold;
-    const d = holdsExcludingFinal(r);
-    assert.ok(Math.max(...d) <= Math.round((H * 2.05) / 5) * 5 + (environment === 'office' ? 40 : 0), `${minutes}m ${level} ${environment}: longest ${Math.max(...d)} vs H=${H}`);
-    if (minutes <= 20) assert.ok(Math.max(...d) / Math.min(...d) <= 3.2, `${minutes}m ${level}: ratio ${(Math.max(...d) / Math.min(...d)).toFixed(1)}`);
-  }
-});
-
-test('closing relaxation is ~10% of the session (min 30s, max 5 min) and never the bulk of it', () => {
-  for (const minutes of DURATIONS) {
-    const r = plan({ minutes });
-    const last = r.exercises.at(-1).duration;
-    assert.ok(last >= relaxationLength(minutes) && last <= minutes * 60 * 0.16 + 5, `${minutes}m: ${last}`);
-  }
-  assert.equal(relaxationLength(10), 60);
-  assert.equal(relaxationLength(60), 300);
-});
-
-test('left and right sides of a pose always get identical time', () => {
-  for (const minutes of DURATIONS) for (const level of LEVELS) for (let seed = 0; seed < 4; seed++) {
-    const r = plan({ minutes, level }, seed);
-    r.exercises.forEach((e) => { if (e.side === 'right') assert.equal(r.exercises[e.order + 1].duration, e.duration); });
-  }
-});
-
-test('target hold rises with level, intensity and session length, but stays in a sane range', () => {
-  assert.ok(targetHold(10, 'advanced', 'moderate') > targetHold(10, 'beginner', 'moderate'));
-  assert.ok(targetHold(10, 'beginner', 'intense') > targetHold(10, 'beginner', 'gentle'));
-  assert.ok(targetHold(60, 'beginner', 'moderate') > targetHold(10, 'beginner', 'moderate'));
-  for (const m of DURATIONS) for (const l of LEVELS) for (const i of INTENSITIES) {
-    const h = targetHold(m, l, i);
-    assert.ok(h >= 30 && h <= 90 && h % 5 === 0);
-  }
-});
-
-test('step count scales with the time (no cramming 20 poses into 10 minutes)', () => {
-  const steps = (m) => plan({ minutes: m }).exercises.length;
-  assert.ok(steps(5) < steps(10) && steps(10) < steps(20) && steps(20) < steps(45));
-  assert.ok(steps(10) <= 16 && steps(5) <= 10);
+test('validatePlan flags a 10-pose plan, a repeated pose, and a wrong total — and passes real plans', () => {
+  const good = plan({ minutes: 20 });
+  assert.deepEqual(validatePlan(good, 20), []);
+  const ten = { exercises: Array.from({ length: 10 }, (_, i) => ({ pose: `p${i}`, duration: 60 })) };
+  assert.match(validatePlan(ten, 10).join(), /10 poses \(max 9\)/);
+  const dup = { exercises: [{ pose: 'a', duration: 300 }, { pose: 'a', duration: 300 }] };
+  assert.match(validatePlan(dup, 10).join(), /repeated/);
+  assert.match(validatePlan(good, 25).join(), /duration/);
+  forEveryCombination((r, c) => assert.deepEqual(validatePlan(r, c.minutes), []));
 });
